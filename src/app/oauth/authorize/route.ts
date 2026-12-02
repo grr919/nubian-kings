@@ -5,6 +5,8 @@ const authOrigin = "https://auth.nilesouth.app";
 const kingsOrigin = "https://kings.nilesouth.app";
 const path = "/oauth/authorize";
 const sessionCookie = "__Host-nile-south-pilot";
+const refreshCookie = "__Host-nile-south-pilot-refresh";
+const refreshMaxAge = 30 * 86400;
 const callbacks = [
   { url: kingsOrigin + "/oauth/callback", name: "Nubian Kings", id: () => process.env.NILE_SOUTH_KINGS_CLIENT_ID },
   { url: "https://hoard.nilesouth.app/oauth/callback", name: "Coptic Wizard’s Hoard", id: () => process.env.NILE_SOUTH_HOARD_CLIENT_ID },
@@ -132,12 +134,12 @@ function page(body: string, status = 200, options: {
   title?: string;
   scriptNonce?: string;
   connectOrigins?: string;
-  cookieToSet?: string;
+  cookiesToSet?: string[];
 } = {}) {
   const title = options.title ?? "Nile South sign-in";
   const scriptPolicy = options.scriptNonce ? ` script-src 'nonce-${options.scriptNonce}';` : "";
   const connectPolicy = options.connectOrigins ? ` connect-src ${options.connectOrigins};` : "";
-  return response(status, `<!doctype html>
+  const result = response(status, `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -155,8 +157,8 @@ ${body}
 </html>`, {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": `default-src 'none'; style-src 'sha256-${styleHash}'; img-src ${logoUrl};${scriptPolicy}${connectPolicy} form-action 'self'; frame-ancestors 'none'; base-uri 'none'`,
-    ...(options.cookieToSet ? { "Set-Cookie": options.cookieToSet } : {}),
   });
+  return withCookies(result, options.cookiesToSet);
 }
 
 function idFrom(url: URL) {
@@ -199,12 +201,46 @@ function supabase(settings: NonNullable<ReturnType<typeof config>>) {
   });
 }
 
-function sharedSessionToken(request: Request) {
-  const prefix = sessionCookie + "=";
-  const entry = request.headers.get("cookie")?.split(";").map(value => value.trim())
-    .find(value => value.startsWith(prefix));
-  const token = entry?.slice(prefix.length);
-  return token && /^[A-Za-z0-9_.-]+$/.test(token) ? token : undefined;
+function cookie(name: string, value: string, age: number) {
+  return `${name}=${value}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Lax`;
+}
+
+function readCookie(request: Request, name: string) {
+  const prefix = name + "=";
+  return request.headers.get("cookie")?.split(";").map(value => value.trim())
+    .find(value => value.startsWith(prefix))?.slice(prefix.length);
+}
+
+function withCookies(result: Response, cookies: string[] = []) {
+  for (const value of cookies) result.headers.append("Set-Cookie", value);
+  return result;
+}
+
+function sessionCookies(session: { access_token: string; refresh_token: string; expires_in: number }) {
+  return [
+    cookie(sessionCookie, session.access_token, Math.max(1, Math.floor(Math.min(session.expires_in, 900)) - 30)),
+    cookie(refreshCookie, session.refresh_token, refreshMaxAge),
+  ];
+}
+
+async function sharedSession(request: Request, settings: NonNullable<ReturnType<typeof config>>) {
+  const jwt = readCookie(request, sessionCookie);
+  const refreshToken = readCookie(request, refreshCookie);
+  try {
+    const client = supabase(settings);
+    if (jwt && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(jwt)) {
+      const { data: { user }, error } = await client.auth.getUser(jwt);
+      if (!error && eligibleAccount(user, settings)) return { jwt, user, cookies: [] };
+      if (error && (error.status === 0 || error.status === undefined || error.status >= 500)) return { unavailable: true };
+    }
+    if (!refreshToken || !/^[\w-]{8,512}$/.test(refreshToken)) return null;
+    const { data: { session, user }, error } = await client.auth.refreshSession({ refresh_token: refreshToken });
+    if (error && (error.status === 0 || error.status === undefined || error.status >= 500)) return { unavailable: true };
+    if (!session || !eligibleAccount(user, settings)) return null;
+    return { jwt: session.access_token, user, cookies: sessionCookies(session) };
+  } catch {
+    return { unavailable: true };
+  }
 }
 
 async function checkSharedSession(request: Request) {
@@ -216,14 +252,10 @@ async function checkSharedSession(request: Request) {
     Vary: "Origin",
   };
   const settings = config();
-  const jwt = sharedSessionToken(request);
-  if (!settings || !jwt) return response(401, null, cors);
-  try {
-    const { data: { user }, error } = await supabase(settings).auth.getUser(jwt);
-    return response(!error && eligibleAccount(user, settings) ? 204 : 401, null, cors);
-  } catch {
-    return response(401, null, cors);
-  }
+  const session = settings && await sharedSession(request, settings);
+  if (session?.unavailable) return response(503, null, cors);
+  if (!session?.jwt) return response(401, null, cors);
+  return withCookies(response(204, null, cors), session.cookies);
 }
 
 const autoSignInScript = "(() => {\n  const entryPaths = {\n    \"kings.nilesouth.app\": [\"/\", \"/account\"],\n    \"herd.nilesouth.app\": [\"/\"],\n    \"hoard.nilesouth.app\": [\"/\", \"/index.html\", \"/play.html\"],\n    \"adwa.nilesouth.app\": [\"/\", \"/index.html\", \"/multiplayer.html\"],\n    \"cloth.nilesouth.app\": [\"/\", \"/index.html\"],\n    \"nile.nilesouth.app\": [\"/\", \"/index.html\", \"/quest-for-the-nile-game.html\"],\n  };\n  const paths = entryPaths[location.hostname];\n  if (!paths || !paths.includes(location.pathname)) return;\n  const callback = \"/oauth/callback\";\n  const pending = \"nile-south-auto-sign-in\";\n  const failure = new URLSearchParams(location.search).get(\"sso\") === \"failed\";\n  if (!failure && location.search && location.search !== \"?online=1\") return;\n  if (location.hash && location.hash !== \"#nsg-account-ui\") return;\n\n  async function recognizeSession() {\n    const previous = JSON.parse(sessionStorage.getItem(pending) || \"null\");\n    if (failure) {\n      sessionStorage.removeItem(pending);\n      return;\n    }\n\n    const local = await fetch(callback, {\n      method: \"POST\",\n      headers: { \"x-nile-south-session\": \"1\" },\n      cache: \"no-store\",\n      signal: AbortSignal.timeout(5000),\n    });\n    const session = local.status === 200 ? await local.json() : null;\n    if (session?.accessToken) {\n      sessionStorage.removeItem(pending);\n      if (!previous || Date.now() - previous.started > 600000) return;\n      const target = new URL(previous.href, location.origin);\n      if (target.origin === location.origin && paths.includes(target.pathname) && target.href !== location.href) {\n        location.replace(target.href);\n      }\n      return;\n    }\n\n    if (previous && Date.now() - previous.started < 600000) return;\n    const shared = await fetch(\"https://auth.nilesouth.app/oauth/authorize?session-check=1\", {\n      credentials: \"include\",\n      cache: \"no-store\",\n      redirect: \"error\",\n      signal: AbortSignal.timeout(5000),\n    });\n    if (shared.status !== 204 || document.visibilityState === \"hidden\") return;\n    sessionStorage.setItem(pending, JSON.stringify({\n      started: Date.now(),\n      href: location.pathname + location.search + location.hash,\n    }));\n    location.replace(callback + \"?start=1\");\n  }\n\n  function start() {\n    if (document.visibilityState === \"hidden\") return;\n    document.removeEventListener(\"visibilitychange\", start);\n    void recognizeSession().catch(() => {});\n  }\n\n  document.addEventListener(\"visibilitychange\", start);\n  start();\n})();\n";
@@ -231,11 +263,11 @@ const autoSignInScript = "(() => {\n  const entryPaths = {\n    \"kings.nilesout
 async function authorization(request: Request, id: string, approve: boolean) {
   const settings = config();
   if (!settings) return response(404);
-  const jwt = sharedSessionToken(request);
-  if (!jwt) return loginForm(id);
-
-  const { data: { user }, error } = await supabase(settings).auth.getUser(jwt);
-  if (error || !eligibleAccount(user, settings)) return loginForm(id);
+  const session = await sharedSession(request, settings);
+  if (session?.unavailable) return page("<p>The sign-in service is temporarily unavailable. Please try again.</p>", 503);
+  if (!session?.jwt || !session.user) return loginForm(id);
+  const { jwt, user, cookies } = session;
+  const finish = (result: Response) => withCookies(result, cookies);
 
   const endpoint = settings.url + "/auth/v1/oauth/authorizations/" + id;
   const headers = { apikey: settings.key, Authorization: "Bearer " + jwt, "Content-Type": "application/json" };
@@ -245,23 +277,23 @@ async function authorization(request: Request, id: string, approve: boolean) {
       .filter(game => game !== horses && game !== quest)
       .map(game => `<p><a href="${game.url}?start=1">Continue to ${game.name}</a></p>`)
       .join("");
-    return page("<p>You’re signed in to your Nile South account.</p>" + gameLinks, 200, { title: "Choose a game" });
+    return finish(page("<p>You’re signed in to your Nile South account.</p>" + gameLinks, 200, { title: "Choose a game" }));
   }
   const data = await details.json();
 
-  if (typeof data.redirect_url === "string") return callbackRedirect(data.redirect_url);
+  if (typeof data.redirect_url === "string") return finish(callbackRedirect(data.redirect_url));
   const game = activeCallbacks().find(callback => callback.id() === data.client?.id && callback.url === data.redirect_uri);
-  if (!game || data.authorization_id !== id || data.user?.id !== user.id) return response(403);
-  if (!approve) {
-    return page('<p>Continue to ' + game.name + ' with your Nile South account.</p><form method="post" action="' +
-      entry(authOrigin, id) + '"><button name="action" value="approve">Continue</button></form>');
+  if (!game || data.authorization_id !== id || data.user?.id !== user.id) return finish(response(403));
+  if (!approve && (game === quest || game === horses)) {
+    return finish(page('<p>Continue to ' + game.name + ' with your Nile South account.</p><form method="post" action="' +
+      entry(authOrigin, id) + '"><button name="action" value="approve">Continue</button></form>'));
   }
 
   const consent = await fetch(endpoint + "/consent", {
     method: "POST", headers, body: JSON.stringify({ action: "approve" }), cache: "no-store", redirect: "error",
   });
-  if (!consent.ok) return page("<p>Authorization failed. Return to the game and try again.</p>", 400);
-  return callbackRedirect((await consent.json()).redirect_url, game.url);
+  if (!consent.ok) return finish(page("<p>Authorization failed. Return to the game and try again.</p>", 400));
+  return finish(callbackRedirect((await consent.json()).redirect_url, game.url));
 }
 
 function callbackRedirect(destination: unknown, expected?: string) {
@@ -302,7 +334,7 @@ Promise.allSettled(${JSON.stringify(endpoints)}.map(async endpoint => {
     title: "Nile South sign-out",
     scriptNonce: nonce,
     connectOrigins: gameOrigins,
-    cookieToSet: sessionCookie + "=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax",
+    cookiesToSet: [cookie(sessionCookie, "", 0), cookie(refreshCookie, "", 0)],
   });
 }
 
@@ -351,9 +383,5 @@ export async function POST(request: Request) {
   if (error || !session || !eligibleAccount(user, settings)) {
     return loginForm(id, true);
   }
-  const maxAge = Math.min(session.expires_in, 900);
-  return response(303, null, {
-    Location: entry(authOrigin, id),
-    "Set-Cookie": sessionCookie + "=" + session.access_token + "; Path=/; Max-Age=" + maxAge + "; Secure; HttpOnly; SameSite=Lax",
-  });
+  return withCookies(response(303, null, { Location: entry(authOrigin, id) }), sessionCookies(session));
 }
