@@ -1,0 +1,6 @@
+body { background: #f6f0e3; color: #2d2119; font: 1rem/1.6 system-ui, sans-serif; }
+main { max-width: 42rem; margin: 2rem auto; padding: 1rem; }
+a { color: #654321; }
+select { font: inherit; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; border-bottom: 1px solid #b8a58a; padding: .6rem; }
