@@ -22,6 +22,7 @@ export default function AccountPage() {
   const [displayName, setDisplayName] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [signupSubmitted, setSignupSubmitted] = useState(false);
   const client = browserSupabase();
   const profileDb = client as SupabaseClient<any> | undefined;
 
@@ -122,7 +123,11 @@ export default function AccountPage() {
     if (!address) { setMessage("Enter your email address before registering."); return; }
     if (password.length < 12) { setMessage("Choose a password with at least 12 characters."); return; }
     await run(
-      () => client.auth.signUp({ email: address, password, options: { emailRedirectTo: window.location.origin + (fromHorses ? "/account?from=lord-of-horses" : "/account") } }),
+      async () => {
+        const result = await client.auth.signUp({ email: address, password, options: { emailRedirectTo: window.location.origin + (fromHorses ? "/account?from=lord-of-horses" : "/account") } });
+        if (!result.error) setSignupSubmitted(true);
+        return result;
+      },
       "Signup request accepted. Check your email (including spam) for a verification message. If no email arrives, registration email delivery or redirect settings need administrator attention."
     );
   }
@@ -164,7 +169,8 @@ export default function AccountPage() {
         {mode === "guest" && <section><h2>Play without an account</h2><p>You can register later without changing this new guest's ID.</p>
           <button disabled={busy} onClick={() => void run(() => client.auth.signInAnonymously(), "Guest session created. You can now upgrade your guest account.")}>Start guest session</button>
         </section>}
-        {(mode === "create" || mode === "login") && <section><h2>{mode === "create" ? "Create Nile South account" : accountHost === "shared" ? "Sign in to manage your account" : "Sign in to Nubian Kings"}</h2>
+        {mode === "create" && signupSubmitted && <section aria-live="polite"><h2>Check your email</h2><p>We have accepted your registration request. Open the confirmation email to activate your account. Check your spam or junk folder if it does not arrive.</p><button type="button" onClick={() => { setMode("login"); setMessage(""); }}>Return to sign in</button></section>}
+        {(mode === "create" && !signupSubmitted || mode === "login") && <section><h2>{mode === "create" ? "Create Nile South account" : accountHost === "shared" ? "Sign in to manage your account" : "Sign in to Nubian Kings"}</h2>
           {mode === "create" && <p>Enter a valid email and a password of at least 12 characters. Already playing as a guest on another domain? Upgrade on that original domain to preserve the existing seat.</p>}
           <label htmlFor="login-email">Email</label>
           <input id="login-email" type="email" autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} />
@@ -172,7 +178,7 @@ export default function AccountPage() {
           <input id="login-password" type="password" autoComplete={mode === "create" ? "new-password" : "current-password"} minLength={mode === "create" ? 12 : undefined} value={password} onChange={event => setPassword(event.target.value)} />
           {mode === "create" && <p aria-live="polite">{password.length === 0 ? "Password required: minimum 12 characters." : password.length < 12 ? `Password needs ${12 - password.length} more character(s).` : "Password length requirement met."}</p>}
           {mode === "login" && <p><Link href={fromHorses ? "/account/recover?from=lord-of-horses" : "https://auth.nilesouth.app/account/recover"}>Forgot your password?</Link></p>}
-          {mode === "create" ? <button type="button" disabled={busy} onClick={() => void createAccount()}>{busy ? "Submitting registration…" : "Create account and verify email"}</button> :
+          {mode === "create" ? busy ? <p role="status">Creating your account…</p> : <button type="button" onClick={() => void createAccount()}>Create account and verify email</button> :
             <button disabled={busy || !email.trim() || !password} onClick={() => void run(() => client.auth.signInWithPassword({ email: email.trim(), password }), "Signed in.")}>Sign in</button>}
         </section>}
       </>}
