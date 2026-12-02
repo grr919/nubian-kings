@@ -1,5 +1,7 @@
 "use client";
 
+import { trackComputerGame } from "@/lib/computer-wins";
+
 import Image from "next/image";
 import PlayIdentity from "./PlayIdentity";
 import { playDiceSound } from "./dice-sound";
@@ -183,6 +185,7 @@ export default function MasterClient() {
   useEffect(() => { if (review) window.scrollTo({ top: 0, left: 0, behavior: "auto" }); }, [review]);
 
   function persist(next: MasterState) {
+    trackComputerGame("master", next);
     if (canResumeGame(next)) localStorage.setItem(MASTER_SAVE_KEY, serializeMasterGame(next));
     else localStorage.removeItem(MASTER_SAVE_KEY);
     setHasSave(canResumeGame(next));

@@ -1,5 +1,7 @@
 "use client";
 
+import { trackComputerGame } from "@/lib/computer-wins";
+
 import Image from "next/image";
 import PlayIdentity from "./PlayIdentity";
 import { playDiceSound } from "./dice-sound";
@@ -108,6 +110,7 @@ export default function GameClient() {
   }, [review]);
 
   function persist(next: BeginnerState) {
+    trackComputerGame("beginner", next);
     if (canResumeGame(next)) localStorage.setItem(SAVE_KEY, serializeGame(next));
     else localStorage.removeItem(SAVE_KEY);
     setHasSave(canResumeGame(next));

@@ -1,5 +1,7 @@
 "use client";
 
+import { trackComputerGame } from "@/lib/computer-wins";
+
 import Image from "next/image";
 import PlayIdentity from "./PlayIdentity";
 import { playDiceSound } from "./dice-sound";
@@ -154,6 +156,7 @@ export default function AmateurClient() {
   }, [review]);
 
   function persist(next: AmateurState) {
+    trackComputerGame("amateur", next);
     if (canResumeGame(next)) localStorage.setItem(AMATEUR_SAVE_KEY, serializeAmateurGame(next));
     else localStorage.removeItem(AMATEUR_SAVE_KEY);
     setHasSave(canResumeGame(next));
