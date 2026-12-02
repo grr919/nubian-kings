@@ -100,6 +100,7 @@ const pageStyles = `
   p { margin: 0 0 1.25rem; }
   p:last-child { margin-bottom: 0; }
   form { display: grid; gap: 1.05rem; }
+  .sign-in-links { margin-top: .75rem; }
   label { display: grid; gap: .4rem; text-align: left; font-weight: 650; }
   input, button { font: inherit; border-radius: .55rem; min-height: 3rem; }
   input {
@@ -177,7 +178,7 @@ function loginForm(id: string, failed = false) {
     '<label>Password <input type="password" name="password" autocomplete="current-password" required></label>' +
     '<button name="action" value="login">Sign in</button></form>' +
     (process.env.NILE_SOUTH_SSO_ACCESS === "public"
-      ? '<p><a href="/account?mode=create">Create account</a> · <a href="/account/recover">Forgot password?</a></p>' : ""),
+      ? '<p class="sign-in-links"><a href="/account?mode=create">Create account</a> · <a href="/account/recover">Forgot password?</a></p>' : ""),
     failed ? 401 : 200);
 }
 
