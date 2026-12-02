@@ -243,7 +243,7 @@ async function authorization(request: Request, id: string, approve: boolean) {
   if (!details.ok) {
     return page('<p>This sign-in request expired or was already used. Start again from the game.</p>' +
       '<p><a href="https://kings.nilesouth.app/oauth/callback?start=1">Continue to Nubian Kings</a></p>' +
-      activeCallbacks().slice(1).filter(game => game !== horses).map(game => `<p><a href="${game.url}?start=1">Continue to ${game.name}</a></p>`).join(""), 400);
+      activeCallbacks().slice(1).filter(game => game !== horses && game !== quest).map(game => `<p><a href="${game.url}?start=1">Continue to ${game.name}</a></p>`).join(""), 400);
   }
   const data = await details.json();
 
