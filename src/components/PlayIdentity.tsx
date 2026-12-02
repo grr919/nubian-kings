@@ -21,8 +21,10 @@ export function PlayIdentityChoice({ player, destination, playOptions, multiplay
 }) {
   const [guest, setGuest] = useState(false);
   const [sharedHost, setSharedHost] = useState(false);
+  const [signInFailed, setSignInFailed] = useState(false);
   useEffect(() => {
     setSharedHost(location.hostname === "kings.nilesouth.app");
+    setSignInFailed(new URLSearchParams(location.search).get("sso") === "failed");
     try { setGuest(sessionStorage.getItem("nsg-guest-choice") === "1"); } catch {}
   }, []);
   useEffect(() => {
@@ -42,6 +44,7 @@ export function PlayIdentityChoice({ player, destination, playOptions, multiplay
   }
 
   return <section aria-label="Nile South account" className="playIdentity">
+    {signInFailed && player.status !== "registered" && <p role="alert" className="formError">Nile South sign-in could not be completed. Select Sign in to start a fresh request, or manage your account.</p>}
     {player.status === "missing" && <p role="alert" className="formError">{player.error} <a href="https://auth.nilesouth.app/account">Manage your Nile South account</a></p>}
     {player.status === "loading" ? <p role="status">Checking your Nile South account…</p> : player.status === "registered" ? <>
       <p><strong>Signed in to Nile South</strong> · {player.name}</p>
