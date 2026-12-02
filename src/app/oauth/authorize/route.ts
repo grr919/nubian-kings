@@ -241,9 +241,11 @@ async function authorization(request: Request, id: string, approve: boolean) {
   const headers = { apikey: settings.key, Authorization: "Bearer " + jwt, "Content-Type": "application/json" };
   const details = await fetch(endpoint, { headers, cache: "no-store", redirect: "error" });
   if (!details.ok) {
-    return page('<p>This sign-in request expired or was already used. Start again from the game.</p>' +
-      '<p><a href="https://kings.nilesouth.app/oauth/callback?start=1">Continue to Nubian Kings</a></p>' +
-      activeCallbacks().slice(1).filter(game => game !== horses && game !== quest).map(game => `<p><a href="${game.url}?start=1">Continue to ${game.name}</a></p>`).join(""), 400);
+    const gameLinks = activeCallbacks()
+      .filter(game => game !== horses && game !== quest)
+      .map(game => `<p><a href="${game.url}?start=1">Continue to ${game.name}</a></p>`)
+      .join("");
+    return page("<p>You’re signed in to your Nile South account.</p>" + gameLinks, 200, { title: "Choose a game" });
   }
   const data = await details.json();
 
