@@ -58,7 +58,7 @@ export default function MyGames() {
     <p className="kicker">NILE SOUTH GAMES</p>
     <h1>My Games</h1>
     <p>Multiplayer games associated with your permanent Nile South account, across devices.</p>
-    <p><Link href="/account">Player account</Link> · <Link href="/">Nubian Kings</Link></p>
+    <p><Link href="/account">Player account</Link> · <a href="https://kings.nilesouth.app/">Nubian Kings</a></p>
     {loading ? <p>Loading your games…</p> : !signedIn || !permanent ?
       <p>Sign in to your verified Nile South account to see your games. <Link href="/account">Go to account</Link></p>
       : <><p><button type="button" onClick={() => void refresh()}>Refresh list</button></p>
