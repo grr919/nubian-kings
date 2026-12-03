@@ -47,8 +47,14 @@ const khufu = {
   id: () => process.env.NILE_SOUTH_GIZA_CLIENT_ID,
 };
 
+const aksum = {
+  url: "https://aksum.nilesouth.app/auth/callback",
+  name: "The Aksum Fields",
+  id: () => process.env.NILE_SOUTH_AKSUM_CLIENT_ID,
+};
+
 function activeCallbacks() {
-  return [...callbacks, ...[herd, adwa, cloth, quest, horses, khufu].filter(game => game.id())];
+  return [...callbacks, ...[herd, adwa, cloth, quest, horses, khufu, aksum].filter(game => game.id())];
 }
 
 function response(status: number, body: string | null = null, extra: Record<string, string> = {}) {
