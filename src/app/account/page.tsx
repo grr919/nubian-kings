@@ -14,6 +14,7 @@ export default function AccountPage() {
   const [publicAccess, setPublicAccess] = useState(false);
   const [accountHost, setAccountHost] = useState<"shared" | "kings" | null>(null);
   const [fromHorses, setFromHorses] = useState(false);
+  const [fromSharedCloth, setFromSharedCloth] = useState(false);
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
@@ -65,9 +66,11 @@ export default function AccountPage() {
     const hostname = window.location.hostname;
     if (hostname === "auth.nilesouth.app") {
       setAccountHost("shared");
-      setFromHorses(new URLSearchParams(window.location.search).get("from") === "lord-of-horses");
+      const params = new URLSearchParams(window.location.search);
+      setFromHorses(params.get("from") === "lord-of-horses");
+      setFromSharedCloth(params.get("from") === "shared-cloth");
       document.title = "Nile South Games | Player account";
-      if (new URLSearchParams(window.location.search).get("mode") === "create") setMode("create");
+      if (params.get("mode") === "create") setMode("create");
     } else if (hostname === "kings.nilesouth.app") {
       setAccountHost("kings");
     }
@@ -145,7 +148,7 @@ export default function AccountPage() {
     ) : <p className="kicker">NILE SOUTH GAMES</p>}
     <h1>Player account</h1>
     <p className="subtitle">{accountHost === "shared" ? "Manage the account you use across Nile South Games." : "Use your Nile South player account to sign in and resume games."}</p>
-    {fromHorses ? <p><a href="https://lord-of-horses.vercel.app/">Continue to Lord of Horses</a> · <a href="https://prototypes.nilesouth.app/">Return to prototypes</a></p> : <p>{accountHost === "shared" ? <a href="https://nilesouth.app/">Nile South game collection</a> : accountHost === "kings" ? <Link href="/">Return to Nubian Kings</Link> : null} · <Link href="/account/games">My Games — Resume on another device</Link></p>}
+    {fromHorses ? <p><a href="https://lord-of-horses.vercel.app/">Continue to Lord of Horses</a> · <a href="https://prototypes.nilesouth.app/">Return to prototypes</a></p> : <p>{accountHost === "shared" ? <a href="https://nilesouth.app/">Nile South game collection</a> : accountHost === "kings" ? <Link href="/">Return to Nubian Kings</Link> : null} · {fromSharedCloth ? <a href="https://cloth.nilesouth.app/#nsg-account-ui">My Shared Cloth games</a> : <Link href="/account/games">My Nubian Kings games</Link>}</p>}
     {accountHost === "kings" && !loading && !pilot && !user?.is_anonymous && <p style={{ margin: "1.25rem 0" }}>
       <a href="/oauth/callback?start=1" style={{ display: "inline-block", padding: "0.85rem 1.25rem", borderRadius: "0.5rem", background: "#24584c", color: "#fffaf0", fontSize: "1.125rem", fontWeight: 700, textDecoration: "none" }}>{publicAccess ? "Sign in" : "Use shared Nile South sign-in"}</a>
       {!publicAccess && <small style={{ display: "block", marginTop: "0.5rem" }}>Shared sign-in is currently available to the pilot account.</small>}
