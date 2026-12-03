@@ -1,0 +1,54 @@
+.levels {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+
+.level {
+  padding: clamp(1rem, 4vw, 2rem);
+}
+
+.location {
+  margin: .4rem 0 1rem;
+  font-size: 1.25rem;
+}
+
+.boards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.boards section {
+  padding: .75rem;
+  border: 1px solid var(--gold);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+
+.boards h3 {
+  margin: 0 0 .65rem;
+  font-size: 1.05rem;
+}
+
+.boards table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.boards th,
+.boards td {
+  padding: .4rem;
+  border-bottom: 1px solid var(--gold);
+}
+
+.boards th:nth-child(2),
+.boards td:nth-child(2) {
+  text-align: left;
+}
+
+@media (max-width: 600px) {
+  .boards {
+    grid-template-columns: 1fr;
+  }
+}
