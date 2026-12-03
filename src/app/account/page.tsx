@@ -97,10 +97,10 @@ export default function AccountPage() {
       const normalized = username.trim().toLowerCase();
       const shownName = displayName.trim().replace(/\s+/g, " ");
       if (!/^[a-z][a-z0-9_]{2,23}$/.test(normalized)) {
-        throw new Error("Username must be 3–24 characters, start with a letter, and contain only lowercase letters, digits, or underscores.");
+        throw new Error("Account username must be 3–24 characters, start with a letter, and contain only letters, numbers, or underscores.");
       }
       if (shownName.length < 1 || shownName.length > 40) {
-        throw new Error("Display name must be between 1 and 40 characters.");
+        throw new Error("Public player name must be between 1 and 40 characters.");
       }
       const { error } = await profileDb!.from("nsg_player_profiles")
         .upsert({
@@ -109,7 +109,7 @@ export default function AccountPage() {
           display_name: shownName,
           updated_at: new Date().toISOString(),
         }, { onConflict: "user_id" });
-      if (error) throw new Error(error.code === "23505" ? "That username is already taken." : "Profile save failed: " + error.message);
+      if (error) throw new Error(error.code === "23505" ? "That account username is already taken." : "Profile save failed: " + error.message);
       setUsername(normalized);
       setDisplayName(shownName);
       setMessage("Profile saved successfully.");
@@ -185,10 +185,12 @@ export default function AccountPage() {
       {user && !permanent && !user.is_anonymous && <p>Verify your email address to finish creating your permanent account. Check the inbox for {user.email}.</p>}
       {permanent && pilot && <><h2>Your player profile</h2><p>Signed in as {user?.email}</p><p>{displayName}{username ? " · " + username : ""}</p>{publicAccess && <p><a href="https://auth.nilesouth.app/account">Manage account</a></p>}</>}
       {permanent && !pilot && <><h2>Your player profile</h2><p>Signed in as {user?.email}</p>
-        <label htmlFor="player-name">Unique username (3–24 characters)</label>
-        <input id="player-name" maxLength={24} autoComplete="username" value={username} onChange={event => setUsername(event.target.value)} />
-        <label htmlFor="display-name">Display name</label>
-        <input id="display-name" maxLength={40} value={displayName} onChange={event => setDisplayName(event.target.value)} />
+        <label htmlFor="player-name">Account username</label>
+        <p id="player-name-help">Choose a unique handle for your Nile South account. Use 3–24 letters, numbers, or underscores, starting with a letter.</p>
+        <input id="player-name" maxLength={24} autoComplete="username" aria-describedby="player-name-help" value={username} onChange={event => setUsername(event.target.value)} />
+        <label htmlFor="display-name">Public player name</label>
+        <p id="display-name-help">Other players see this name in games and on leaderboards. You can use your account username or choose a different name (up to 40 characters).</p>
+        <input id="display-name" maxLength={40} aria-describedby="display-name-help" value={displayName} onChange={event => setDisplayName(event.target.value)} />
         <button disabled={busy} onClick={() => void saveProfile()}>Save profile</button>
         <h2>Change password</h2>
         <p>After verifying your email, set a password of at least 12 characters if you upgraded from a guest account.</p>
