@@ -168,7 +168,6 @@ export default function MasterClient() {
   const [openingPlayer, setOpeningPlayer] = useState<"random" | "human" | "npc">("random");
   const [victoryMode, setVictoryMode] = useState<MasterVictoryMode>("standard");
   const [effectsMode, setEffectsMode] = useState<MasterEffectsMode>("off");
-  const [seed, setSeed] = useState("");
   const [floods, setFloods] = useState(false);
   const [hasSave, setHasSave] = useState(false);
   const [help, setHelp] = useState(false);
@@ -192,8 +191,7 @@ export default function MasterClient() {
   }
 
   function assemble() {
-    const next = prepareMasterGame({ humanFaction: faction, npcCount: npcCount === "random" ? undefined : npcCount, nileFloods: floods, victoryMode, effectsMode, openingPlayer, seed: seed || undefined });
-    setSeed(next.random.seed);
+    const next = prepareMasterGame({ humanFaction: faction, npcCount: npcCount === "random" ? undefined : npcCount, nileFloods: floods, victoryMode, effectsMode, openingPlayer });
     setPrepared(next);
     setScreen("heir");
   }
@@ -483,7 +481,6 @@ export default function MasterClient() {
       <label><span>Victory rule</span><select value={victoryMode} onChange={(event) => setVictoryMode(event.target.value as MasterVictoryMode)}><option value="standard">First heir eliminated</option><option value="long">Last heir standing</option></select></label>
       <label><span>Special effects</span><select value={effectsMode} onChange={(event) => setEffectsMode(event.target.value as MasterEffectsMode)}><option value="off">Effects Off · Core rules</option><option value="on">Effects On · printed card powers</option></select></label>
       <label className="toggle"><input type="checkbox" checked={floods} onChange={(event) => setFloods(event.target.checked)} /><span><b>Nile Floods</b><small>Add one d6 to each competing unit.</small></span></label>
-      <label className="seedSetting"><span><b>Game seed</b><small>Use identical settings and a seed to reproduce setup.</small></span><input value={seed} maxLength={48} placeholder="Generated automatically" onChange={(event) => setSeed(event.target.value)} /></label>
     </div><button className="beginButton" onClick={assemble}>Choose Heir</button>
   </section></main>;
 
@@ -508,7 +505,7 @@ export default function MasterClient() {
   const humanTurn = !state.awaitingStart && active.controller === "human" && state.phase === "attack";
   const pending = state.players.find((player) => player.id === state.pendingReplenishmentPlayerId);
   const winner = state.players.find((player) => player.id === state.winnerId);
-  const feedbackDiagnostics = { level: "Master" as const, seed: state.random.seed, round: state.round, phase: state.phase, humanFaction: INFO[human.factionId].name, npcCount: state.players.filter((player) => player.controller === "npc").length, nileFloods: state.nileFloods, victoryMode: state.victoryMode, recentHistory: history.slice(0, 10) };
+  const feedbackDiagnostics = { level: "Master" as const, round: state.round, phase: state.phase, humanFaction: INFO[human.factionId].name, npcCount: state.players.filter((player) => player.controller === "npc").length, nileFloods: state.nileFloods, victoryMode: state.victoryMode, recentHistory: history.slice(0, 10) };
   const allowedAttackers = new Set(humanTurn && selectedStat ? legalMasterAttackers(state) : []);
   const effectCards = [human.heir, ...human.army.flatMap(pile => pile.cards)];
   const hasEffectOption = Boolean(state.pendingEffectComparison && (
@@ -552,7 +549,7 @@ export default function MasterClient() {
     {!review && state.phase === "replenish" && pending?.controller === "human" && <section className="chooser replenishmentPanel"><div className="replenishmentHeading"><div><p className="kicker">VICTORIOUS PLAYER</p><b>Replenish your army?</b></div></div><div className="replenishmentChoices replenishmentActions"><button onClick={() => applyReplenishment("skip")}>Skip</button>{pending.unused.length > 0 && <button onClick={() => applyReplenishment("draw")}><b>Draw hidden reserve card</b><small>{pending.unused.length} cards remain in reserve.</small></button>}</div>{pending.discard.some(card => !card.mercenary) && <><p>Choose one of your defeated cards to return face down as a new standalone unit:</p><div className="recoveryCards">{pending.discard.filter(card => !card.mercenary).map(card => <button key={card.id} className="bareCardButton" aria-label={`Recover ${card.name}`} onClick={() => applyReplenishment("draw", card.id)}><MasterCardView card={card} visible /></button>)}</div></>}</section>}
     {winner && !review && <section className="victory"><EparchCrownMark /><p className="kicker">VICTORY</p><h2>{winner.controller === "human" ? "You eliminated your opponent's heir!" : `${INFO[winner.factionId].name} are victorious!`}</h2><a className="buttonLink" href="/master">Play Again</a></section>}
     {eliminationPending && !review && <EliminatedGamePrompt onContinue={() => setWatchAfterElimination(true)} onEnd={endEliminatedGame} />}
-    <details className="history"><summary>Game record</summary><small style={{display:"block",color:"var(--muted)",marginTop:-6,marginBottom:12}}>Master · Round {state.round} · Seed {state.random.seed}</small>{history.length ? <ol>{history.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ol> : <p>No attacks yet.</p>}<div className="toolbar" style={{justifyContent:"flex-start",flexWrap:"nowrap",overflowX:"auto",marginTop:16}}><button className="iconButton" onClick={() => navigator.clipboard?.writeText(state.random.seed)}>Copy Seed</button><button className="iconButton" onClick={() => setHelp(true)}>Rules</button><FeedbackButton diagnostics={feedbackDiagnostics} /><a className="iconButton linkButton" href="/master">Leave</a></div></details>
+    <details className="history"><summary>Game record</summary><small style={{display:"block",color:"var(--muted)",marginTop:-6,marginBottom:12}}>Master · Round {state.round}</small>{history.length ? <ol>{history.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ol> : <p>No attacks yet.</p>}<div className="toolbar" style={{justifyContent:"flex-start",flexWrap:"nowrap",overflowX:"auto",marginTop:16}}><button className="iconButton" onClick={() => setHelp(true)}>Rules</button><FeedbackButton diagnostics={feedbackDiagnostics} /><a className="iconButton linkButton" href="/master">Leave</a></div></details>
       <footer className="abandonGameFooter"><button className="secondary" onClick={() => { if (window.confirm("Abandon this game? Your saved game will be deleted.")) endEliminatedGame(); }}>Abandon this game</button></footer>
     {help && <MasterHelp effectsMode={state.effectsMode ?? "off"} onClose={() => setHelp(false)} />}
   </main>;

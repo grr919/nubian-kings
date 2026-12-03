@@ -16,9 +16,8 @@
 @media(min-width:901px){.settings{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:600px){.npcChoicePanel h2{font-size:1rem}.npcChoicePanel>p:not(.kicker){font-size:.75rem}.npcChoicePanel>button{min-width:150px}}
 
-/* Reproducible game seed controls. */
-.settings select{max-width:175px}.toggle span,.seedSetting>span{display:flex;flex-direction:column;gap:5px}.seedSetting small{color:var(--muted);line-height:1.3}.settings .seedSetting{grid-column:1/-1;align-items:center}.seedSetting input{min-width:min(360px,100%);margin-left:auto;padding:10px 12px;border:1px solid #9a8158;background:#f2e4c5;color:#21150e;text-transform:uppercase}
-@media(max-width:600px){.settings select,.seedSetting input{width:100%;max-width:none;margin-left:0}.gameHeader small{font-size:.6rem}.iconButton{padding:0 6px;font-size:.68rem}}
+.settings select{max-width:175px}.toggle span{display:flex;flex-direction:column;gap:5px}
+@media(max-width:600px){.settings select{width:100%;max-width:none;margin-left:0}.gameHeader small{font-size:.6rem}.iconButton{padding:0 6px;font-size:.68rem}}
 
 /* Player-first board and focused comparison review. */
 .board{display:block;width:min(1460px,100%);padding:20px clamp(10px,2vw,28px)}.humanArea{padding:clamp(16px,2.4vw,28px);border-color:#b89753;background:linear-gradient(135deg,#3a281dcc,#291b14e8);box-shadow:0 14px 38px #0008}.humanArea>header{min-height:58px}.humanArea h2{font-size:1.25rem}.humanArea .sigil.small{width:48px;height:48px;font-size:.82rem}.humanArea .cards{grid-template-columns:repeat(5,minmax(125px,190px));justify-content:center;gap:clamp(10px,1.4vw,20px);margin-top:18px}.opponentBoard{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px}.npcArea{padding:12px;background:#251912d9}.npcArea>header{min-height:40px}.npcArea h2{font-size:.86rem}.npcArea .sigil.small{width:33px;height:33px;font-size:.6rem}.npcArea .selectorBadge{font-size:.52rem}.npcArea .cards{gap:4px;margin-top:8px}.npcArea .card{border-width:1px}
@@ -46,7 +45,7 @@ body{background:#efd49b}
 .secondary,.iconButton,.backButton{border-color:#9e6d35;color:#50371f}
 .faction{background:#f8e6bc;border-color:#b88c50;color:#382717;box-shadow:0 5px 14px #76501f24}
 .faction.selected{outline-color:#b8791f;background:#fff1cd}.faction b{color:#784a0b}
-.settings>label{border-color:#b78d52;background:#f8e6bd}.settings select,.seedSetting input{border:1px solid #aa7b3c;background:#fff8df;color:#312116}.toggle small,.seedSetting small{color:#715b3e}
+.settings>label{border-color:#b78d52;background:#f8e6bd}.settings select{border:1px solid #aa7b3c;background:#fff8df;color:#312116}.toggle small{color:#715b3e}
 .gamePage{background:radial-gradient(circle at 50% 0,#fff2c5 0,#efd49a 42%,#d9aa68 100%);color:#3a2819}
 .gameHeader{background:#f7dfacf0;border-bottom-color:#b17b36;box-shadow:0 4px 18px #76502533}.gameHeader small,.statusBar small,.playerArea header small{color:#6f593d}
 .statusBar{border-bottom-color:#c49a60}.turnDot{background:#dc8c22;box-shadow:0 0 14px #f0a52e}

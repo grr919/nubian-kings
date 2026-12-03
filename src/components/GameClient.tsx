@@ -89,7 +89,6 @@ export default function GameClient() {
   const [faction, setFaction] = useState<(typeof FACTIONS)[number]>(FACTIONS[0]);
   const [npcCount, setNpcCount] = useState<number | "random">("random");
   const [openingPlayer, setOpeningPlayer] = useState<"random" | "human" | "npc">("random");
-  const [seed, setSeed] = useState("");
   const [floods, setFloods] = useState(false);
   const [help, setHelp] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
@@ -117,8 +116,7 @@ export default function GameClient() {
   }
 
   function start() {
-    const next = createBeginnerGame({ humanFaction: faction, npcCount: npcCount === "random" ? undefined : npcCount, nileFloods: floods, openingPlayer, seed: seed || undefined });
-    setSeed(next.random.seed);
+    const next = createBeginnerGame({ humanFaction: faction, npcCount: npcCount === "random" ? undefined : npcCount, nileFloods: floods, openingPlayer });
     localStorage.removeItem(REVIEW_KEY); localStorage.removeItem(NPC_CHOICE_KEY); setReview(undefined); setNpcChoice(undefined); setWatchAfterElimination(false); persist(next); setState(next); setHistory(["The armies are assembled. The first selector will choose a trait."]); setScreen("game");
   }
 
@@ -208,7 +206,7 @@ export default function GameClient() {
     <main className="setupPage"><section className="setupPanel">
       <button className="backButton" onClick={() => setScreen("home")}>← Back</button><p className="kicker">BEGINNER GAME</p><h1>Assemble your army:</h1><p className="lede">Choose your civilization. Each army begins with five hidden cards.</p>
       <h2>Choose a civilization:</h2><div className="factionGrid">{FACTIONS.map((id) => <button key={id} className={`faction faction-${id} ${faction === id ? "selected" : ""}`} onClick={() => setFaction(id)}><FactionPortrait factionId={id} /><span>{INFO[id].name}</span>{faction === id && <b>Selected</b>}</button>)}</div>
-      <div className="settings"><label><span>Computer opponents</span><select value={npcCount} onChange={(e) => setNpcCount(e.target.value === "random" ? "random" : Number(e.target.value))}><option value="random">Random (1–4)</option>{[1,2,3,4].map((n) => <option key={n} value={n}>{n}</option>)}</select></label><label><span>Opening initiative</span><select value={openingPlayer} onChange={(e) => setOpeningPlayer(e.target.value as "random" | "human" | "npc")}><option value="random">Random participant</option><option value="human">You</option><option value="npc">Computer opponent</option></select></label><label className="seedSetting"><span><b>Game seed</b><small>Use the same seed and setup choices to reproduce a game.</small></span><input value={seed} maxLength={48} placeholder="Generated automatically" onChange={(e) => setSeed(e.target.value)} /></label><label className="toggle"><input type="checkbox" checked={floods} onChange={(e) => setFloods(e.target.checked)} /><span><b>Nile Floods</b><small>Add a die roll to every score.</small></span></label></div>
+      <div className="settings"><label><span>Computer opponents</span><select value={npcCount} onChange={(e) => setNpcCount(e.target.value === "random" ? "random" : Number(e.target.value))}><option value="random">Random (1–4)</option>{[1,2,3,4].map((n) => <option key={n} value={n}>{n}</option>)}</select></label><label><span>Opening initiative</span><select value={openingPlayer} onChange={(e) => setOpeningPlayer(e.target.value as "random" | "human" | "npc")}><option value="random">Random participant</option><option value="human">You</option><option value="npc">Computer opponent</option></select></label><label className="toggle"><input type="checkbox" checked={floods} onChange={(e) => setFloods(e.target.checked)} /><span><b>Nile Floods</b><small>Add a die roll to every score.</small></span></label></div>
       <button className="beginButton" onClick={start}>Begin Game</button>
     </section></main>
   );
@@ -219,7 +217,7 @@ export default function GameClient() {
   const winner = state.players.find((p) => p.id === state.winnerId);
   const humanPlayer = state.players.find((player) => player.controller === "human")!;
   const opponents = state.players.filter((player) => player.controller === "npc");
-  const feedbackDiagnostics = { level: "Beginner" as const, seed: state.random.seed, round: state.round, phase: state.phase, humanFaction: INFO[humanPlayer.factionId].name, npcCount: opponents.length, nileFloods: state.nileFloods, recentHistory: history.slice(0, 10) };
+  const feedbackDiagnostics = { level: "Beginner" as const, round: state.round, phase: state.phase, humanFaction: INFO[humanPlayer.factionId].name, npcCount: opponents.length, nileFloods: state.nileFloods, recentHistory: history.slice(0, 10) };
   return (
     <main className="gamePage">
       <GameStateBanner opening={state.round === 1 && state.phase !== "complete" ? openingWarText(state.players) : undefined} players={state.players} viewerId={humanPlayer.id}
@@ -229,9 +227,9 @@ export default function GameClient() {
       />
       {review ? <ComparisonStage review={review} state={state} onInspect={setInspected} /> : <div className="board"><PlayerArea player={humanPlayer} state={state} onInspect={setInspected} /><div className="opponentBoard">{opponents.map((player) => <PlayerArea key={player.id} player={player} state={state} compact onInspect={setInspected} />)}</div></div>}
       {review ? <ReviewPanel onContinue={continueAfterReview} /> : npcChoice ? <NpcChoicePanel choice={npcChoice} state={state} onReveal={revealNpcChoice} /> : state.phase !== "complete" && <section className={`chooser ${humanTurn ? "ready" : "waiting"}`}><p>{humanTurn ? state.phase === "tie" ? `It is your turn. Select any trait for the tie, including ${state.selectedStat} again.` : conflictStatisticPrompt(state.round) : thinking ? `${INFO[selector.factionId].name} are taking their turn. They are considering which trait to select…` : `${INFO[selector.factionId].name} are taking their turn. Waiting for them to select a trait…`}</p><div>{STATS.map((stat) => <button key={stat} disabled={!humanTurn || thinking} onClick={() => choose(stat)}><span>{stat === "strength" ? "⚔" : stat === "zeal" ? "✦" : "◆"}</span>{stat}</button>)}</div></section>}
-      {winner && !review && <section className="victory"><EparchCrownMark /><p className="kicker">VICTORY</p><h2>{winner.controller === "human" ? "You are victorious!" : `${INFO[winner.factionId].name} are victorious!`}</h2><button onClick={() => { setSeed(""); setScreen("setup"); }}>Play Again</button></section>}
+      {winner && !review && <section className="victory"><EparchCrownMark /><p className="kicker">VICTORY</p><h2>{winner.controller === "human" ? "You are victorious!" : `${INFO[winner.factionId].name} are victorious!`}</h2><button onClick={() => { setScreen("setup"); }}>Play Again</button></section>}
       {eliminationPending && !review && <EliminatedGamePrompt onContinue={() => setWatchAfterElimination(true)} onEnd={endEliminatedGame} />}
-      <details className="history"><summary>Game record</summary><small style={{display:"block",color:"var(--muted)",marginTop:-6,marginBottom:12}}>Beginner · Round {state.round} · Seed {state.random.seed}</small>{history.length ? <ol>{history.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</ol> : <p>No comparisons yet.</p>}<div className="toolbar" style={{justifyContent:"flex-start",flexWrap:"nowrap",overflowX:"auto",marginTop:16}}><button className="iconButton" onClick={() => navigator.clipboard?.writeText(state.random.seed)}>Copy Seed</button><button className="iconButton" onClick={() => setHelp(true)}>Rules</button><FeedbackButton diagnostics={feedbackDiagnostics} /><button className="iconButton" onClick={leaveGame}>Leave</button></div></details>
+      <details className="history"><summary>Game record</summary><small style={{display:"block",color:"var(--muted)",marginTop:-6,marginBottom:12}}>Beginner · Round {state.round}</small>{history.length ? <ol>{history.map((line, i) => <li key={`${i}-${line}`}>{line}</li>)}</ol> : <p>No comparisons yet.</p>}<div className="toolbar" style={{justifyContent:"flex-start",flexWrap:"nowrap",overflowX:"auto",marginTop:16}}><button className="iconButton" onClick={() => setHelp(true)}>Rules</button><FeedbackButton diagnostics={feedbackDiagnostics} /><button className="iconButton" onClick={leaveGame}>Leave</button></div></details>
       <footer className="abandonGameFooter"><button className="secondary" onClick={() => { if (window.confirm("Abandon this game? Your saved game will be deleted.")) endEliminatedGame(); }}>Abandon this game</button></footer>
       {inspected && <CardDetail card={inspected} onClose={() => setInspected(undefined)} />}
       {help && <Help onClose={() => setHelp(false)} />}

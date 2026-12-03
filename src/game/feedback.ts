@@ -4,7 +4,6 @@ export type FeedbackCategory = (typeof FEEDBACK_CATEGORIES)[number];
 
 export interface FeedbackDiagnostics {
   level: "Beginner" | "Amateur" | "Master";
-  seed: string;
   round: number;
   phase: string;
   humanFaction: string;
@@ -42,7 +41,6 @@ export function sanitizeFeedback(value: unknown): FeedbackSubmission {
     const level = ["Beginner", "Amateur", "Master"].includes(String(item.level)) ? item.level as FeedbackDiagnostics["level"] : undefined;
     if (level) diagnostics = {
       level,
-      seed: cleanText(item.seed, 64),
       round: Math.max(0, Math.min(100000, Number(item.round) || 0)),
       phase: cleanText(item.phase, 40),
       humanFaction: cleanText(item.humanFaction, 80),

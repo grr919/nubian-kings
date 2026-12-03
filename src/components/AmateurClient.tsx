@@ -136,7 +136,6 @@ export default function AmateurClient() {
   const [npcCount, setNpcCount] = useState<number | "random">("random");
   const [openingPlayer, setOpeningPlayer] = useState<"random" | "human" | "npc">("random");
   const [victoryMode, setVictoryMode] = useState<AmateurVictoryMode>("standard");
-  const [seed, setSeed] = useState("");
   const [floods, setFloods] = useState(false);
   const [hasSave, setHasSave] = useState(false);
   const [help, setHelp] = useState(false);
@@ -169,9 +168,7 @@ export default function AmateurClient() {
       nileFloods: floods,
       victoryMode,
       openingPlayer,
-      seed: seed || undefined,
     });
-    setSeed(next.random.seed);
     setPrepared(next);
     setScreen("heir");
   }
@@ -375,7 +372,6 @@ export default function AmateurClient() {
           <label><span>Opening initiative</span><select value={openingPlayer} onChange={(event) => setOpeningPlayer(event.target.value as "random" | "human" | "npc")}><option value="random">Random participant</option><option value="human">You</option><option value="npc">Computer opponent</option></select></label>
           <label><span>Victory rule</span><select value={victoryMode} onChange={(event) => setVictoryMode(event.target.value as AmateurVictoryMode)}><option value="standard">First heir eliminated</option><option value="long">Last heir standing</option></select></label>
           <label className="toggle"><input type="checkbox" checked={floods} onChange={(event) => setFloods(event.target.checked)} /><span><b>Nile Floods</b><small>Add one d6 to each competing card.</small></span></label>
-          <label className="seedSetting"><span><b>Game seed</b><small>Use identical settings and a seed to reproduce setup.</small></span><input value={seed} maxLength={48} placeholder="Generated automatically" onChange={(event) => setSeed(event.target.value)} /></label>
         </div>
         <button className="beginButton" onClick={assemble}>Deal Armies</button>
       </section>
@@ -406,7 +402,7 @@ export default function AmateurClient() {
   const humanTurn = active.controller === "human" && state.phase === "attack";
   const pending = state.players.find((player) => player.id === state.pendingReplenishmentPlayerId);
   const winner = state.players.find((player) => player.id === state.winnerId);
-  const feedbackDiagnostics = { level: "Amateur" as const, seed: state.random.seed, round: state.round, phase: state.phase, humanFaction: INFO[human.factionId].name, npcCount: state.players.filter((player) => player.controller === "npc").length, nileFloods: state.nileFloods, victoryMode: state.victoryMode, recentHistory: history.slice(0, 10) };
+  const feedbackDiagnostics = { level: "Amateur" as const, round: state.round, phase: state.phase, humanFaction: INFO[human.factionId].name, npcCount: state.players.filter((player) => player.controller === "npc").length, nileFloods: state.nileFloods, victoryMode: state.victoryMode, recentHistory: history.slice(0, 10) };
   const allowedAttackers = new Set(humanTurn && selectedStat ? legalAttackers(state).map((card) => card.id) : []);
 
   return (
@@ -460,7 +456,7 @@ export default function AmateurClient() {
 
       {winner && !review && <section className="victory"><EparchCrownMark /><p className="kicker">VICTORY</p><h2>{winner.controller === "human" ? "You eliminated your opponent's heir!" : `${INFO[winner.factionId].name} are victorious!`}</h2><a className="buttonLink" href="/amateur">Play Again</a></section>}
       {eliminationPending && !review && <EliminatedGamePrompt onContinue={() => setWatchAfterElimination(true)} onEnd={endEliminatedGame} />}
-      <details className="history"><summary>Game record</summary><small style={{display:"block",color:"var(--muted)",marginTop:-6,marginBottom:12}}>Amateur · Round {state.round} · Seed {state.random.seed}</small>{history.length ? <ol>{history.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ol> : <p>No attacks yet.</p>}<div className="toolbar" style={{justifyContent:"flex-start",flexWrap:"nowrap",overflowX:"auto",marginTop:16}}><button className="iconButton" onClick={() => navigator.clipboard?.writeText(state.random.seed)}>Copy Seed</button><button className="iconButton" onClick={() => setHelp(true)}>Rules</button><FeedbackButton diagnostics={feedbackDiagnostics} /><a className="iconButton linkButton" href="/amateur">Leave</a></div></details>
+      <details className="history"><summary>Game record</summary><small style={{display:"block",color:"var(--muted)",marginTop:-6,marginBottom:12}}>Amateur · Round {state.round}</small>{history.length ? <ol>{history.map((line, index) => <li key={`${index}-${line}`}>{line}</li>)}</ol> : <p>No attacks yet.</p>}<div className="toolbar" style={{justifyContent:"flex-start",flexWrap:"nowrap",overflowX:"auto",marginTop:16}}><button className="iconButton" onClick={() => setHelp(true)}>Rules</button><FeedbackButton diagnostics={feedbackDiagnostics} /><a className="iconButton linkButton" href="/amateur">Leave</a></div></details>
       <footer className="abandonGameFooter"><button className="secondary" onClick={() => { if (window.confirm("Abandon this game? Your saved game will be deleted.")) endEliminatedGame(); }}>Abandon this game</button></footer>
       {help && <AmateurHelp onClose={() => setHelp(false)} />}
     </main>

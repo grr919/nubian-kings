@@ -14,7 +14,7 @@ describe("feedback privacy", () => {
       savedGame: "secret-save",
     });
     const message = feedbackEmailText(feedback);
-    expect(message).toContain("SAFE-SEED");
+    expect(message).not.toContain("SAFE-SEED");
     expect(message).not.toContain("secret-card");
     expect(message).not.toContain("secret-reserve");
     expect(message).not.toContain("secret-save");
