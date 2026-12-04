@@ -63,11 +63,10 @@ async function gameOAuth(request, { origin, clientId, landing, supabaseUrl, publ
   if (url.searchParams.get("start") === "1" && !url.searchParams.has("code") && !url.searchParams.has("error")) {
     const state = randomBytes(32).toString("base64url");
     const verifier = randomBytes(32).toString("base64url");
-    const authorize = new URL("/auth/v1/oauth/authorize", supabaseUrl);
+    const authorize = new URL("https://auth.nilesouth.app/oauth/authorize");
     authorize.search = new URLSearchParams({
-      response_type: "code", client_id: clientId, redirect_uri: callback, state,
+      begin: "1", from: "nubian-kings", state,
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-      code_challenge_method: "S256",
     }).toString();
     const returnTo = allowedReturn(url.searchParams.get("return_to"));
     const transaction = returnTo ? verifier + "." + Buffer.from(returnTo).toString("base64url") : verifier;

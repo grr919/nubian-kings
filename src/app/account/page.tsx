@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { endLocalPilotSession, pilotAccessToken } from "@/lib/nile-south-pilot";
 import { browserSupabase } from "@/lib/supabase-browser";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { nileSouthGame, playAccountQuery } from "@/lib/nile-south-sign-in-games";
 
 type Player = { id: string; email?: string; is_anonymous?: boolean; email_confirmed_at?: string | null };
 type Mode = "create" | "login" | "guest";
@@ -13,7 +14,8 @@ export default function AccountPage() {
   const [pilot, setPilot] = useState(false);
   const [publicAccess, setPublicAccess] = useState(false);
   const [accountHost, setAccountHost] = useState<"shared" | "kings" | null>(null);
-  const [fromHorses, setFromHorses] = useState(false);
+  const [returnGame, setReturnGame] = useState<ReturnType<typeof nileSouthGame>>();
+  const [profileReady, setProfileReady] = useState(false);
   const [fromSharedCloth, setFromSharedCloth] = useState(false);
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState<Mode>("login");
@@ -44,12 +46,17 @@ export default function AccountPage() {
       setPilot(Boolean(token));
       const { data } = await client.auth.getUser(token ?? undefined);
       setUser(data.user);
+      setProfileReady(false);
       if (data.user && !data.user.is_anonymous && data.user.email_confirmed_at) {
         if (token) {
           const response = await fetch("/api/account/profile", { headers: { Authorization: "Bearer " + token }, cache: "no-store" });
           if (!response.ok) { setMessage("Could not load your player profile."); return; }
           const { profile } = await response.json();
-          if (profile) { setUsername(profile.username); setDisplayName(profile.display_name); }
+          if (profile) {
+            setUsername(profile.username);
+            setDisplayName(profile.display_name);
+            setProfileReady(Boolean(profile.display_name?.trim()));
+          }
           return;
         }
         const { data: profile, error } = await profileDb!.from("nsg_player_profiles")
@@ -57,7 +64,11 @@ export default function AccountPage() {
           .eq("user_id", data.user.id)
           .maybeSingle();
         if (error) setMessage("Could not load your profile: " + error.message);
-        if (profile) { setUsername(profile.username); setDisplayName(profile.display_name); }
+        if (profile) {
+          setUsername(profile.username);
+          setDisplayName(profile.display_name);
+          setProfileReady(Boolean(profile.display_name?.trim()));
+        }
       }
     } finally { setLoading(false); }
   }
@@ -67,7 +78,9 @@ export default function AccountPage() {
     if (hostname === "auth.nilesouth.app") {
       setAccountHost("shared");
       const params = new URLSearchParams(window.location.search);
-      setFromHorses(params.get("from") === "lord-of-horses");
+      if (params.get("flow") === "play" || params.get("from") === "lord-of-horses") {
+        setReturnGame(nileSouthGame(params.get("from")));
+      }
       setFromSharedCloth(params.get("from") === "shared-cloth");
       document.title = "Nile South Games | Player account";
       if (params.get("mode") === "create") setMode("create");
@@ -116,6 +129,7 @@ export default function AccountPage() {
       setUsername(normalized);
       setDisplayName(shownName);
       setMessage("Profile saved successfully.");
+      setProfileReady(true);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Profile save failed."); }
     finally { setBusy(false); }
   }
@@ -127,7 +141,7 @@ export default function AccountPage() {
     if (password.length < 12) { setMessage("Choose a password with at least 12 characters."); return; }
     await run(
       async () => {
-        const result = await client.auth.signUp({ email: address, password, options: { emailRedirectTo: window.location.origin + (fromHorses ? "/account?from=lord-of-horses" : "/account") } });
+        const result = await client.auth.signUp({ email: address, password, options: { emailRedirectTo: window.location.origin + "/account" + playAccountQuery(returnGame) } });
         if (!result.error) setSignupSubmitted(true);
         return result;
       },
@@ -137,8 +151,10 @@ export default function AccountPage() {
 
   const permanent = Boolean(user && !user.is_anonymous && user.email_confirmed_at);
   useEffect(() => {
-    if (fromHorses && permanent) window.location.replace("https://lord-of-horses.vercel.app/api/nile-south?start=1");
-  }, [fromHorses, permanent]);
+    if (returnGame && permanent && (profileReady || returnGame.key === "lord-of-horses")) {
+      window.location.replace(returnGame.start);
+    }
+  }, [returnGame, permanent, profileReady]);
 
   return <main className="landing levelLanding"><section className="panel levelSelectPanel nileSouthAccountPanel" style={{ maxWidth: 680 }}>
     {accountHost === "shared" ? (
@@ -148,7 +164,7 @@ export default function AccountPage() {
     ) : <p className="kicker">NILE SOUTH GAMES</p>}
     <h1>Player account</h1>
     <p className="subtitle">{accountHost === "shared" ? "Manage the account you use across Nile South Games." : "Use your Nile South player account to sign in and resume games."}</p>
-    {fromHorses ? <p><a href="https://lord-of-horses.vercel.app/">Continue to Lord of Horses</a> · <a href="https://prototypes.nilesouth.app/">Return to prototypes</a></p> : <p>{accountHost === "shared" ? <a href="https://nilesouth.app/">Nile South game collection</a> : accountHost === "kings" ? <Link href="/">Return to Nubian Kings</Link> : null} · {fromSharedCloth ? <a href="https://cloth.nilesouth.app/#nsg-account-ui">My Shared Cloth games</a> : <Link href="/account/games">My Nubian Kings games</Link>}</p>}
+    {returnGame ? <p><a href={returnGame.home}>Return to {returnGame.name}</a>{returnGame.key === "lord-of-horses" && <> · <a href="https://prototypes.nilesouth.app/">Return to prototypes</a></>}</p> : <p>{accountHost === "shared" ? <a href="https://nilesouth.app/">Nile South game collection</a> : accountHost === "kings" ? <Link href="/">Return to Nubian Kings</Link> : null} · {fromSharedCloth ? <a href="https://cloth.nilesouth.app/#nsg-account-ui">My Shared Cloth games</a> : <Link href="/account/games">My Nubian Kings games</Link>}</p>}
     {accountHost === "kings" && !loading && !pilot && !user?.is_anonymous && <p style={{ margin: "1.25rem 0" }}>
       <a href="/oauth/callback?start=1" style={{ display: "inline-block", padding: "0.85rem 1.25rem", borderRadius: "0.5rem", background: "#24584c", color: "#fffaf0", fontSize: "1.125rem", fontWeight: 700, textDecoration: "none" }}>{publicAccess ? "Sign in" : "Use shared Nile South sign-in"}</a>
       {!publicAccess && <small style={{ display: "block", marginTop: "0.5rem" }}>Shared sign-in is currently available to the pilot account.</small>}
@@ -162,10 +178,10 @@ export default function AccountPage() {
         <button disabled={busy || !email.trim()} onClick={() => void run(() => client.auth.updateUser({ email: email.trim() }, { emailRedirectTo: window.location.origin + "/account" }), "Check your email for the verification link; return here in the same browser.")}>Send guest upgrade verification</button>
         <p>Do not sign out, clear browser data, or switch devices before verification. If the email already belongs to an account, this does not merge their multiplayer seats.</p>
       </section>}
-      {!user && publicAccess && <p><a href="https://auth.nilesouth.app/account?mode=create">Create account</a> · <a href="https://auth.nilesouth.app/account/recover">Forgot your password?</a></p>}
+      {!user && publicAccess && <p><a href="https://auth.nilesouth.app/account?mode=create&amp;from=nubian-kings&amp;flow=play">Create account</a> · <a href="https://auth.nilesouth.app/account/recover?from=nubian-kings&amp;flow=play">Forgot your password?</a></p>}
       {!user && !publicAccess && <>
         <nav aria-label="Account options">
-          {accountHost === "kings" ? <a href="https://auth.nilesouth.app/account?mode=create">Create account</a> : <button type="button" disabled={busy} aria-pressed={mode === "create"} onClick={() => { setMode("create"); setMessage("Create account selected. Enter an email address and a password of at least 12 characters below."); }}>Create account</button>}{" "}
+          {accountHost === "kings" ? <a href="https://auth.nilesouth.app/account?mode=create&amp;from=nubian-kings&amp;flow=play">Create account</a> : <button type="button" disabled={busy} aria-pressed={mode === "create"} onClick={() => { setMode("create"); setMessage("Create account selected. Enter an email address and a password of at least 12 characters below."); }}>Create account</button>}{" "}
           <button type="button" disabled={busy} aria-pressed={mode === "login"} onClick={() => { setMode("login"); setMessage("Sign in selected. Enter your existing email and password below."); }}>{accountHost === "shared" ? "Manage your account" : "Sign in to Nubian Kings"}</button>{" "}
           <button type="button" disabled={busy} aria-pressed={mode === "guest"} onClick={() => { setMode("guest"); setMessage("Guest mode selected. Start a guest session below."); }}>Continue as guest</button>
         </nav>
@@ -180,7 +196,7 @@ export default function AccountPage() {
           <label htmlFor="login-password">Password</label>
           <input id="login-password" type="password" autoComplete={mode === "create" ? "new-password" : "current-password"} minLength={mode === "create" ? 12 : undefined} value={password} onChange={event => setPassword(event.target.value)} />
           {mode === "create" && <p aria-live="polite">{password.length === 0 ? "Password required: minimum 12 characters." : password.length < 12 ? `Password needs ${12 - password.length} more character(s).` : "Password length requirement met."}</p>}
-          {mode === "login" && <p><Link href={fromHorses ? "/account/recover?from=lord-of-horses" : "https://auth.nilesouth.app/account/recover"}>Forgot your password?</Link></p>}
+          {mode === "login" && <p><Link href={"https://auth.nilesouth.app/account/recover" + playAccountQuery(returnGame)}>Forgot your password?</Link></p>}
           {mode === "create" ? busy ? <p role="status">Creating your account…</p> : <button type="button" onClick={() => void createAccount()}>Create account and verify email</button> :
             <button disabled={busy || !email.trim() || !password} onClick={() => void run(() => client.auth.signInWithPassword({ email: email.trim(), password }), "Signed in.")}>Sign in</button>}
         </section>}
@@ -188,6 +204,7 @@ export default function AccountPage() {
       {user && !permanent && !user.is_anonymous && <p>Verify your email address to finish creating your permanent account. Check the inbox for {user.email}.</p>}
       {permanent && pilot && <><h2>Your player profile</h2><p>Signed in as {user?.email}</p><p>{displayName}{username ? " · " + username : ""}</p>{publicAccess && <p><a href="https://auth.nilesouth.app/account">Manage account</a></p>}</>}
       {permanent && !pilot && <><h2>Your player profile</h2><p>Signed in as {user?.email}</p>
+        {returnGame && <p>Save your player profile to continue to {returnGame.name}.</p>}
         <label htmlFor="player-name">Account username</label>
         <p id="player-name-help">Choose a unique handle for your Nile South account. Use 3–24 letters, numbers, or underscores, starting with a letter.</p>
         <input id="player-name" maxLength={24} autoComplete="username" aria-describedby="player-name-help" value={username} onChange={event => setUsername(event.target.value)} />

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createClient, type User } from "@supabase/supabase-js";
+import { gameQuery, nileSouthGame, nileSouthHome, playAccountQuery } from "../../../lib/nile-south-sign-in-games";
 
 const authOrigin = "https://auth.nilesouth.app";
 const kingsOrigin = "https://kings.nilesouth.app";
@@ -7,54 +8,31 @@ const path = "/oauth/authorize";
 const sessionCookie = "__Host-nile-south-pilot";
 const refreshCookie = "__Host-nile-south-pilot-refresh";
 const refreshMaxAge = 30 * 86400;
-const callbacks = [
-  { url: kingsOrigin + "/oauth/callback", name: "Nubian Kings", id: () => process.env.NILE_SOUTH_KINGS_CLIENT_ID },
-  { url: "https://hoard.nilesouth.app/oauth/callback", name: "Coptic Wizard’s Hoard", id: () => process.env.NILE_SOUTH_HOARD_CLIENT_ID },
+const requiredCallbacks = [
+  { ...nileSouthGame("nubian-kings")!, id: () => process.env.NILE_SOUTH_KINGS_CLIENT_ID },
+  { ...nileSouthGame("coptic-wizards-hoard")!, id: () => process.env.NILE_SOUTH_HOARD_CLIENT_ID },
 ];
 
-const herd = {
-  url: "https://herd.nilesouth.app/oauth/callback",
-  name: "A Mighty Herd",
-  id: () => process.env.NILE_SOUTH_HERD_CLIENT_ID,
-};
+const publicCallbacks = [
+  { ...nileSouthGame("a-mighty-herd")!, id: () => process.env.NILE_SOUTH_HERD_CLIENT_ID },
+  { ...nileSouthGame("adwa")!, id: () => process.env.NILE_SOUTH_ADWA_CLIENT_ID },
+  { ...nileSouthGame("shared-cloth")!, id: () => process.env.NILE_SOUTH_CLOTH_CLIENT_ID },
+  { ...nileSouthGame("quest-for-the-nile")!, id: () => process.env.NILE_SOUTH_QUEST_CLIENT_ID },
+];
 
-const adwa = {
-  url: "https://adwa.nilesouth.app/oauth/callback",
-  name: "Adwa",
-  id: () => process.env.NILE_SOUTH_ADWA_CLIENT_ID,
-};
-
-const cloth = {
-  url: "https://cloth.nilesouth.app/oauth/callback",
-  name: "Shared Cloth",
-  id: () => process.env.NILE_SOUTH_CLOTH_CLIENT_ID,
-};
-const quest = {
-  url: "https://nile.nilesouth.app/oauth/callback",
-  name: "Quest for the Nile",
-  id: () => process.env.NILE_SOUTH_QUEST_CLIENT_ID,
-};
-
-const horses = {
-  url: "https://lord-of-horses.vercel.app/api/nile-south",
-  name: "Lord of Horses",
-  id: () => process.env.NILE_SOUTH_HORSES_CLIENT_ID,
-};
-
-const khufu = {
-  url: "https://khufu.nilesouth.app/api/account",
-  name: "Khufu",
-  id: () => process.env.NILE_SOUTH_GIZA_CLIENT_ID,
-};
-
-const aksum = {
-  url: "https://aksum.nilesouth.app/auth/callback",
-  name: "The Aksum Fields",
-  id: () => process.env.NILE_SOUTH_AKSUM_CLIENT_ID,
-};
+const otherCallbacks = [
+  { ...nileSouthGame("lord-of-horses")!, id: () => process.env.NILE_SOUTH_HORSES_CLIENT_ID },
+  { ...nileSouthGame("khufu")!, id: () => process.env.NILE_SOUTH_GIZA_CLIENT_ID },
+  { ...nileSouthGame("aksum-fields")!, id: () => process.env.NILE_SOUTH_AKSUM_CLIENT_ID },
+];
 
 function activeCallbacks() {
-  return [...callbacks, ...[herd, adwa, cloth, quest, horses, khufu, aksum].filter(game => game.id())];
+  return [...requiredCallbacks, ...publicCallbacks, ...otherCallbacks].filter(game => game.id());
+}
+
+function gameFrom(url: URL) {
+  const from = url.searchParams.getAll("from");
+  return from.length === 1 ? activeCallbacks().find(game => game.key === from[0]) : undefined;
 }
 
 function response(status: number, body: string | null = null, extra: Record<string, string> = {}) {
@@ -173,18 +151,57 @@ function idFrom(url: URL) {
   return ids.length === 1 && /^[a-zA-Z0-9_-]{1,128}$/.test(ids[0]) ? ids[0] : null;
 }
 
-function entry(origin: string, id: string) {
-  return origin + path + "?authorization_id=" + id;
+function entry(id: string, game?: ReturnType<typeof gameFrom>) {
+  return authOrigin + path + "?authorization_id=" + id + gameQuery(game, "&");
 }
 
-function loginForm(id: string, failed = false) {
+function restartSignIn(game?: ReturnType<typeof gameFrom>) {
+  if (!game) return response(303, null, { Location: nileSouthHome });
+  return page('<p><a href="' + game.start + '">Return to ' + game.name + '</a></p>');
+}
+
+async function beginSignIn(url: URL, game?: ReturnType<typeof gameFrom>) {
+  const settings = config();
+  if (!settings) return response(404);
+  const states = url.searchParams.getAll("state");
+  const challenges = url.searchParams.getAll("code_challenge");
+  const validPkceValue = /^[A-Za-z0-9_-]{43}$/;
+  const clientId = game?.id();
+  if (!game || !clientId || states.length !== 1 || challenges.length !== 1 ||
+      !validPkceValue.test(states[0]) || !validPkceValue.test(challenges[0])) return response(400);
+
+  const authorize = new URL("/auth/v1/oauth/authorize", settings.url);
+  authorize.search = new URLSearchParams({
+    response_type: "code", client_id: clientId, redirect_uri: game.callback,
+    state: states[0], code_challenge: challenges[0], code_challenge_method: "S256",
+  }).toString();
+  if (game.key === "aksum-fields") authorize.searchParams.set("scope", "openid profile");
+
+  // Supabase supplies the authorization ID in its redirect. Attach the game before
+  // sending the browser to the sign-in page, where that ID can expire or be consumed.
+  const result = await fetch(authorize, {
+    cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(5000),
+  }).catch(() => null);
+  const location = result?.headers.get("location");
+  if (location && URL.canParse(location, authorize)) {
+    const destination = new URL(location, authorize);
+    const id = idFrom(destination);
+    if (id && [authOrigin, kingsOrigin].includes(destination.origin) && destination.pathname === path) {
+      return response(303, null, { Location: entry(id, game) });
+    }
+  }
+  return response(303, null, { Location: authorize.href });
+}
+
+function loginForm(id: string, game?: ReturnType<typeof gameFrom>, failed = false) {
   return page((failed ? '<p role="alert">Sign-in was unsuccessful.</p>' : "") +
-    '<form method="post" action="' + entry(authOrigin, id) + '">' +
+    (game ? '<p>Sign in to return to ' + game.name + '.</p>' : "") +
+    '<form method="post" action="' + entry(id, game).replaceAll("&", "&amp;") + '">' +
     '<label>Email <input type="email" name="email" autocomplete="username" required></label>' +
     '<label>Password <input type="password" name="password" autocomplete="current-password" required></label>' +
     '<button name="action" value="login">Sign in</button></form>' +
     (process.env.NILE_SOUTH_SSO_ACCESS === "public"
-      ? '<p class="sign-in-links"><a href="/account?mode=create">Create account</a> · <a href="/account/recover">Forgot password?</a></p>' : ""),
+      ? '<p class="sign-in-links"><a href="/account?mode=create' + playAccountQuery(game, "&").replaceAll("&", "&amp;") + '">Create account</a> · <a href="/account/recover' + playAccountQuery(game).replaceAll("&", "&amp;") + '">Forgot password?</a></p>' : ""),
     failed ? 401 : 200);
 }
 
@@ -193,7 +210,7 @@ function config() {
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const pilotUserIds = (process.env.NILE_SOUTH_SSO_PILOT_USER_ID ?? "").split(",").map(id => id.trim()).filter(Boolean);
   const publicAccess = process.env.NILE_SOUTH_SSO_ACCESS === "public";
-  const clientsReady = callbacks.every(callback => callback.id()) && (!publicAccess || [herd, adwa, cloth, quest].every(game => game.id()));
+  const clientsReady = requiredCallbacks.every(game => game.id()) && (!publicAccess || publicCallbacks.every(game => game.id()));
   return url && key && (pilotUserIds.length || publicAccess) && clientsReady ? { url, key, pilotUserIds, publicAccess } : null;
 }
 
@@ -252,7 +269,7 @@ async function sharedSession(request: Request, settings: NonNullable<ReturnType<
 
 async function checkSharedSession(request: Request) {
   const origin = request.headers.get("origin");
-  if (!origin || !activeCallbacks().some(game => new URL(game.url).origin === origin)) return response(403);
+  if (!origin || !activeCallbacks().some(game => new URL(game.callback).origin === origin)) return response(403);
   const cors = {
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Credentials": "true",
@@ -267,12 +284,12 @@ async function checkSharedSession(request: Request) {
 
 const autoSignInScript = "(() => {\n  const entryPaths = {\n    \"kings.nilesouth.app\": [\"/\", \"/account\"],\n    \"herd.nilesouth.app\": [\"/\"],\n    \"hoard.nilesouth.app\": [\"/\", \"/index.html\", \"/play.html\"],\n    \"adwa.nilesouth.app\": [\"/\", \"/index.html\", \"/multiplayer.html\"],\n    \"cloth.nilesouth.app\": [\"/\", \"/index.html\"],\n    \"nile.nilesouth.app\": [\"/\", \"/index.html\", \"/quest-for-the-nile-game.html\"],\n  };\n  const paths = entryPaths[location.hostname];\n  if (!paths || !paths.includes(location.pathname)) return;\n  const callback = \"/oauth/callback\";\n  const pending = \"nile-south-auto-sign-in\";\n  const failure = new URLSearchParams(location.search).get(\"sso\") === \"failed\";\n  if (!failure && location.search && location.search !== \"?online=1\") return;\n  if (location.hash && location.hash !== \"#nsg-account-ui\") return;\n\n  async function recognizeSession() {\n    const previous = JSON.parse(sessionStorage.getItem(pending) || \"null\");\n    if (failure) {\n      sessionStorage.removeItem(pending);\n      return;\n    }\n\n    const local = await fetch(callback, {\n      method: \"POST\",\n      headers: { \"x-nile-south-session\": \"1\" },\n      cache: \"no-store\",\n      signal: AbortSignal.timeout(5000),\n    });\n    const session = local.status === 200 ? await local.json() : null;\n    if (session?.accessToken) {\n      sessionStorage.removeItem(pending);\n      if (!previous || Date.now() - previous.started > 600000) return;\n      const target = new URL(previous.href, location.origin);\n      if (target.origin === location.origin && paths.includes(target.pathname) && target.href !== location.href) {\n        location.replace(target.href);\n      }\n      return;\n    }\n\n    if (previous && Date.now() - previous.started < 600000) return;\n    const shared = await fetch(\"https://auth.nilesouth.app/oauth/authorize?session-check=1\", {\n      credentials: \"include\",\n      cache: \"no-store\",\n      redirect: \"error\",\n      signal: AbortSignal.timeout(5000),\n    });\n    if (shared.status !== 204 || document.visibilityState === \"hidden\") return;\n    sessionStorage.setItem(pending, JSON.stringify({\n      started: Date.now(),\n      href: location.pathname + location.search + location.hash,\n    }));\n    location.replace(callback + \"?start=1\");\n  }\n\n  function start() {\n    if (document.visibilityState === \"hidden\") return;\n    document.removeEventListener(\"visibilitychange\", start);\n    void recognizeSession().catch(() => {});\n  }\n\n  document.addEventListener(\"visibilitychange\", start);\n  start();\n})();\n";
 
-async function authorization(request: Request, id: string, approve: boolean) {
+async function authorization(request: Request, id: string, approve: boolean, originGame?: ReturnType<typeof gameFrom>) {
   const settings = config();
   if (!settings) return response(404);
   const session = await sharedSession(request, settings);
   if (session?.unavailable) return page("<p>The sign-in service is temporarily unavailable. Please try again.</p>", 503);
-  if (!session?.jwt || !session.user) return loginForm(id);
+  if (!session?.jwt || !session.user) return loginForm(id, originGame);
   const { jwt, user, cookies } = session;
   const finish = (result: Response) => withCookies(result, cookies);
 
@@ -280,27 +297,33 @@ async function authorization(request: Request, id: string, approve: boolean) {
   const headers = { apikey: settings.key, Authorization: "Bearer " + jwt, "Content-Type": "application/json" };
   const details = await fetch(endpoint, { headers, cache: "no-store", redirect: "error" });
   if (!details.ok) {
-    const gameLinks = activeCallbacks()
-      .filter(game => game !== horses && game !== quest)
-      .map(game => `<p><a href="${game.url}?start=1">Continue to ${game.name}</a></p>`)
-      .join("");
-    return finish(page("<p>You’re signed in to your Nile South account.</p>" + gameLinks, 200, { title: "Choose a game" }));
+    if (details.status >= 500 || details.status === 429) {
+      return finish(page("<p>The sign-in service is temporarily unavailable. Please try again.</p>", 503));
+    }
+    return finish(restartSignIn(originGame));
   }
   const data = await details.json();
 
-  if (typeof data.redirect_url === "string") return finish(callbackRedirect(data.redirect_url));
-  const game = activeCallbacks().find(callback => callback.id() === data.client?.id && callback.url === data.redirect_uri);
-  if (!game || data.authorization_id !== id || data.user?.id !== user.id) return finish(response(403));
-  if (!approve && (game === quest || game === horses)) {
+  if (typeof data.redirect_url === "string") return finish(callbackRedirect(data.redirect_url, originGame?.callback));
+  const game = activeCallbacks().find(game => game.id() === data.client?.id && game.callback === data.redirect_uri);
+  if (!game || (originGame && originGame.key !== game.key) || data.authorization_id !== id || data.user?.id !== user.id) {
+    return finish(response(403));
+  }
+  if (!approve && (game.key === "quest-for-the-nile" || game.key === "lord-of-horses")) {
     return finish(page('<p>Continue to ' + game.name + ' with your Nile South account.</p><form method="post" action="' +
-      entry(authOrigin, id) + '"><button name="action" value="approve">Continue</button></form>'));
+      entry(id, game).replaceAll("&", "&amp;") + '"><button name="action" value="approve">Continue</button></form>'));
   }
 
   const consent = await fetch(endpoint + "/consent", {
     method: "POST", headers, body: JSON.stringify({ action: "approve" }), cache: "no-store", redirect: "error",
   });
-  if (!consent.ok) return finish(page("<p>Authorization failed. Return to the game and try again.</p>", 400));
-  return finish(callbackRedirect((await consent.json()).redirect_url, game.url));
+  if (!consent.ok) {
+    if (consent.status >= 500 || consent.status === 429) {
+      return finish(page("<p>The sign-in service is temporarily unavailable. Please try again.</p>", 503));
+    }
+    return finish(restartSignIn(game));
+  }
+  return finish(callbackRedirect((await consent.json()).redirect_url, game.callback));
 }
 
 function callbackRedirect(destination: unknown, expected?: string) {
@@ -312,14 +335,14 @@ function callbackRedirect(destination: unknown, expected?: string) {
     return response(403);
   }
   const base = url.origin + url.pathname;
-  if (url.username || url.password || url.hash || !activeCallbacks().some(callback => callback.url === base) ||
+  if (url.username || url.password || url.hash || !activeCallbacks().some(callback => callback.callback === base) ||
       (expected && expected !== base)) return response(403);
   return response(303, null, { Location: url.href });
 }
 
 function signedOutPage() {
   const nonce = randomBytes(16).toString("base64");
-  const endpoints = activeCallbacks().map(callback => callback.url);
+  const endpoints = activeCallbacks().map(game => game.callback);
   const gameOrigins = endpoints.map(endpoint => new URL(endpoint).origin).join(" ");
   const body = `<p id="status" role="status">Clearing your shared game sessions…</p>
 <noscript><p>JavaScript is required to clear the game sessions.</p></noscript>
@@ -364,10 +387,15 @@ export async function GET(request: Request) {
   if (url.origin === authOrigin && url.searchParams.get("logout") === "1") {
     return page('<p>Sign out of shared Nile South sign-in in this browser.</p><form method="post" action="/oauth/authorize?logout=1"><button name="action" value="logout">Sign out</button></form>', 200, { title: "Nile South sign-out" });
   }
+  const game = gameFrom(url);
+  if (url.origin === authOrigin && url.searchParams.get("begin") === "1") return beginSignIn(url, game);
   const id = idFrom(url);
-  if (!id) return response(400);
-  if (url.origin === kingsOrigin) return response(303, null, { Location: entry(authOrigin, id) });
-  return authorization(request, id, false);
+  if (!id) {
+    if (url.origin === authOrigin && !url.searchParams.has("authorization_id")) return restartSignIn(game);
+    return response(400);
+  }
+  if (url.origin === kingsOrigin) return response(303, null, { Location: entry(id, game) });
+  return authorization(request, id, false, game);
 }
 
 export async function POST(request: Request) {
@@ -380,7 +408,8 @@ export async function POST(request: Request) {
   const form = await request.formData();
   if (url.searchParams.get("logout") === "1" && form.get("action") === "logout") return signedOutPage();
   if (!id) return response(400);
-  if (form.get("action") === "approve") return authorization(request, id, true);
+  const game = gameFrom(url);
+  if (form.get("action") === "approve") return authorization(request, id, true, game);
   const email = form.get("email");
   const password = form.get("password");
   if (form.get("action") !== "login" || typeof email !== "string" || typeof password !== "string" ||
@@ -388,7 +417,7 @@ export async function POST(request: Request) {
 
   const { data: { session, user }, error } = await supabase(settings).auth.signInWithPassword({ email: email.trim(), password });
   if (error || !session || !eligibleAccount(user, settings)) {
-    return loginForm(id, true);
+    return loginForm(id, game, true);
   }
-  return withCookies(response(303, null, { Location: entry(authOrigin, id) }), sessionCookies(session));
+  return withCookies(response(303, null, { Location: entry(id, game) }), sessionCookies(session));
 }
