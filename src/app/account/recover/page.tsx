@@ -4,13 +4,15 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { browserSupabase } from "@/lib/supabase-browser";
 import { recoveryPasswordError, recoveryRedirectUrl } from "@/lib/nile-south-recovery";
-import { nileSouthGame, playAccountQuery } from "@/lib/nile-south-sign-in-games";
+import { accountGameFrom, gameQuery, playAccountQuery } from "@/lib/nile-south-sign-in-games";
 
 type RecoveryState = "checking" | "request" | "ready" | "complete";
 
 export default function RecoverPlayerAccount() {
   const [sharedHost, setSharedHost] = useState(false);
-  const [returnGame, setReturnGame] = useState<ReturnType<typeof nileSouthGame>>();
+  const [returnGame, setReturnGame] = useState<ReturnType<typeof accountGameFrom>>();
+  const [playFlow, setPlayFlow] = useState(false);
+  const accountQuery = playFlow ? playAccountQuery(returnGame) : gameQuery(returnGame);
   const [step, setStep] = useState<RecoveryState>("checking");
   const [email, setEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -24,7 +26,9 @@ export default function RecoverPlayerAccount() {
     setSharedHost(onSharedHost);
     if (onSharedHost) {
       const params = new URLSearchParams(window.location.search);
-      setReturnGame(nileSouthGame(params.get("from")));
+      const game = accountGameFrom(params.get("from"), document.referrer);
+      setReturnGame(game);
+      setPlayFlow(params.get("flow") === "play" || game?.key === "lord-of-horses");
     }
     if (!client) { setNotice("Account service is not configured."); setStep("request"); return; }
     let active = true;
@@ -60,7 +64,7 @@ export default function RecoverPlayerAccount() {
     setNotice("");
     try {
       const { error } = await client.auth.resetPasswordForEmail(email.trim(), {
-        redirectTo: recoveryRedirectUrl(window.location.origin) + playAccountQuery(returnGame)
+        redirectTo: recoveryRedirectUrl(window.location.origin) + accountQuery
       });
       if (error) throw error;
       // Do not reveal account existence in the reset-request UI.
@@ -97,7 +101,7 @@ export default function RecoverPlayerAccount() {
       <p className="kicker">NILE SOUTH GAMES</p>
       <h1>Account recovery</h1>
       <p className="subtitle">Reset your password without creating a new player account.</p>
-      <p><Link href={"/account" + playAccountQuery(returnGame)}>Return to player account</Link> · {sharedHost ? <a href="https://nilesouth.app/">Nile South game collection</a> : <Link href="/">Nubian Kings</Link>}</p>
+      <p><Link href={"/account" + accountQuery}>Return to player account</Link> · {sharedHost ? <a href="https://nilesouth.app/">Nile South game collection</a> : <Link href="/">Nubian Kings</Link>}</p>
       {step === "checking" && <p role="status">Checking the recovery link…</p>}
       {step === "request" && <>
         <h2>Request a password-reset email</h2>
@@ -123,8 +127,9 @@ export default function RecoverPlayerAccount() {
           {busy ? "Updating password…" : "Save new password"}
         </button>
       </>}
-      {step === "complete" && <p>{returnGame ? <a href={returnGame.start}>Return to {returnGame.name}</a> : <Link href="/account/games">Open My Games</Link>}</p>}
+      {step === "complete" && <p>{returnGame ? <a href={playFlow ? returnGame.start : returnGame.home}>Return to {returnGame.name}</a> : sharedHost ? <Link href="/account">Return to player account</Link> : <Link href="/account/games">Open My Games</Link>}</p>}
       {notice && <p role="status" aria-live="polite" style={{ padding: "0.75rem", border: "1px solid currentColor", borderRadius: "0.5rem", marginTop: "1rem" }}>{notice}</p>}
     </section>
   </main>;
 }
+

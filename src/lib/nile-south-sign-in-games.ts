@@ -19,6 +19,17 @@ export function nileSouthGame(key: string | null) {
   return { ...game, callback, start: game.start ? new URL(game.start, game.home).href : callback + "?start=1" };
 }
 
+export function accountGameFrom(from: string | null, referrer: string) {
+  const explicitGame = nileSouthGame(from);
+  if (explicitGame || !referrer) return explicitGame;
+  try {
+    const origin = new URL(referrer).origin;
+    return nileSouthGame(games.find(game => new URL(game.home).origin === origin)?.key ?? null);
+  } catch {
+    return undefined;
+  }
+}
+
 export function gameQuery(game: ReturnType<typeof nileSouthGame>, separator = "?") {
   return game ? separator + "from=" + game.key : "";
 }
@@ -26,3 +37,4 @@ export function gameQuery(game: ReturnType<typeof nileSouthGame>, separator = "?
 export function playAccountQuery(game: ReturnType<typeof nileSouthGame>, separator = "?") {
   return game ? gameQuery(game, separator) + "&flow=play" : "";
 }
+

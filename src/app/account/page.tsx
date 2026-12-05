@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { endLocalPilotSession, pilotAccessToken } from "@/lib/nile-south-pilot";
 import { browserSupabase } from "@/lib/supabase-browser";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { nileSouthGame, playAccountQuery } from "@/lib/nile-south-sign-in-games";
+import { accountGameFrom, gameQuery, nileSouthHome, playAccountQuery } from "@/lib/nile-south-sign-in-games";
 
 type Player = { id: string; email?: string; is_anonymous?: boolean; email_confirmed_at?: string | null };
 type Mode = "create" | "login" | "guest";
@@ -14,9 +14,11 @@ export default function AccountPage() {
   const [pilot, setPilot] = useState(false);
   const [publicAccess, setPublicAccess] = useState(false);
   const [accountHost, setAccountHost] = useState<"shared" | "kings" | null>(null);
-  const [returnGame, setReturnGame] = useState<ReturnType<typeof nileSouthGame>>();
+  const [accountGame, setAccountGame] = useState<ReturnType<typeof accountGameFrom>>();
+  const [playFlow, setPlayFlow] = useState(false);
+  const returnGame = playFlow ? accountGame : undefined;
+  const accountQuery = playFlow ? playAccountQuery(accountGame) : gameQuery(accountGame);
   const [profileReady, setProfileReady] = useState(false);
-  const [fromSharedCloth, setFromSharedCloth] = useState(false);
   const [loading, setLoading] = useState(true);
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
@@ -78,10 +80,9 @@ export default function AccountPage() {
     if (hostname === "auth.nilesouth.app") {
       setAccountHost("shared");
       const params = new URLSearchParams(window.location.search);
-      if (params.get("flow") === "play" || params.get("from") === "lord-of-horses") {
-        setReturnGame(nileSouthGame(params.get("from")));
-      }
-      setFromSharedCloth(params.get("from") === "shared-cloth");
+      const game = accountGameFrom(params.get("from"), document.referrer);
+      setAccountGame(game);
+      setPlayFlow(params.get("flow") === "play" || game?.key === "lord-of-horses");
       document.title = "Nile South Games | Player account";
       if (params.get("mode") === "create") setMode("create");
     } else if (hostname === "kings.nilesouth.app") {
@@ -141,7 +142,7 @@ export default function AccountPage() {
     if (password.length < 12) { setMessage("Choose a password with at least 12 characters."); return; }
     await run(
       async () => {
-        const result = await client.auth.signUp({ email: address, password, options: { emailRedirectTo: window.location.origin + "/account" + playAccountQuery(returnGame) } });
+        const result = await client.auth.signUp({ email: address, password, options: { emailRedirectTo: window.location.origin + "/account" + accountQuery } });
         if (!result.error) setSignupSubmitted(true);
         return result;
       },
@@ -158,17 +159,20 @@ export default function AccountPage() {
 
   return <main className="landing levelLanding"><section className="panel levelSelectPanel nileSouthAccountPanel" style={{ maxWidth: 680 }}>
     {accountHost === "shared" ? (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img className="nileSouthAccountLogo" src="/highland-logo.png" alt="Nile South Games" width="168" height="112" />
+      <a className="nileSouthAccountLogo" href={nileSouthHome} aria-label="Nile South Games home">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/highland-logo.png" alt="Nile South Games" width="168" height="112" />
+      </a>
     ) : <p className="kicker">NILE SOUTH GAMES</p>}
     <h1 className="nileSouthAccountTitle">Player account</h1>
     <p className="subtitle">{accountHost === "shared" ? "Manage the account you use across Nile South Games." : "Use your Nile South player account to sign in and resume games."}</p>
-    {returnGame ? <p><a href={returnGame.home}>Return to {returnGame.name}</a>{returnGame.key === "lord-of-horses" && <> · <a href="https://prototypes.nilesouth.app/">Return to prototypes</a></>}</p> : (
-      <p>
-        {accountHost === "kings" && <><Link href="/">Return to Nubian Kings</Link>{" · "}</>}
-        {fromSharedCloth ? <a href="https://cloth.nilesouth.app/#nsg-account-ui">My Shared Cloth games</a> : <Link href="/account/games">My Nubian Kings games</Link>}
-      </p>
-    )}
+    {(accountGame || accountHost === "kings") && <p className="nileSouthAccountLinks">
+      {accountHost === "kings" ? <><Link href="/">Return to Nubian Kings</Link>{" · "}<Link href="/account/games">My Nubian Kings games</Link></>
+        : returnGame ? <><a href={returnGame.home}>Return to {returnGame.name}</a>{returnGame.key === "lord-of-horses" && <> · <a href="https://prototypes.nilesouth.app/">Return to prototypes</a></>}</>
+        : accountGame?.key === "shared-cloth" ? <a href="https://cloth.nilesouth.app/#nsg-account-ui">My Shared Cloth games</a>
+        : accountGame?.key === "nubian-kings" ? <Link href="/account/games">My Nubian Kings games</Link>
+        : accountGame && <a href={accountGame.home}>Return to {accountGame.name}</a>}
+    </p>}
     {accountHost === "kings" && !loading && !pilot && !user?.is_anonymous && <p style={{ margin: "1.25rem 0" }}>
       <a href="/oauth/callback?start=1" style={{ display: "inline-block", padding: "0.85rem 1.25rem", borderRadius: "0.5rem", background: "#24584c", color: "#fffaf0", fontSize: "1.125rem", fontWeight: 700, textDecoration: "none" }}>{publicAccess ? "Sign in" : "Use shared Nile South sign-in"}</a>
       {!publicAccess && <small style={{ display: "block", marginTop: "0.5rem" }}>Shared sign-in is currently available to the pilot account.</small>}
@@ -200,7 +204,7 @@ export default function AccountPage() {
           <label htmlFor="login-password">Password</label>
           <input id="login-password" type="password" autoComplete={mode === "create" ? "new-password" : "current-password"} minLength={mode === "create" ? 12 : undefined} value={password} onChange={event => setPassword(event.target.value)} />
           {mode === "create" && <p aria-live="polite">{password.length === 0 ? "Password required: minimum 12 characters." : password.length < 12 ? `Password needs ${12 - password.length} more character(s).` : "Password length requirement met."}</p>}
-          {mode === "login" && <p><Link href={"https://auth.nilesouth.app/account/recover" + playAccountQuery(returnGame)}>Forgot your password?</Link></p>}
+          {mode === "login" && <p><Link href={"https://auth.nilesouth.app/account/recover" + accountQuery}>Forgot your password?</Link></p>}
           {mode === "create" ? busy ? <p role="status">Creating your account…</p> : <button type="button" onClick={() => void createAccount()}>Create account and verify email</button> :
             <button disabled={busy || !email.trim() || !password} onClick={() => void run(() => client.auth.signInWithPassword({ email: email.trim(), password }), "Signed in.")}>Sign in</button>}
         </section>}
@@ -227,4 +231,5 @@ export default function AccountPage() {
     {message && <p role="status" aria-live="polite" style={{ padding: "0.75rem", border: "1px solid currentColor", borderRadius: "0.5rem", marginTop: "1rem" }}>{message}</p>}
   </section></main>;
 }
+
 
