@@ -6,6 +6,7 @@ const accountRoutes = new Set([
   "/account/recover",
   "/account/games",
   "/api/account/games",
+  "/highland-logo.png",
 ]);
 
 export function proxy(request: NextRequest) {
@@ -19,3 +20,4 @@ export const config = {
     { source: "/:path*", has: [{ type: "host", value: "auth\\.nilesouth\\.app" }] },
   ],
 };
+
