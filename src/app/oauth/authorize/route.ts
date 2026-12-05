@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createClient, type User } from "@supabase/supabase-js";
+import { validateNileSouthProfile } from "../../../lib/nile-south-profile";
 import { gameQuery, nileSouthGame, nileSouthHome, playAccountQuery } from "../../../lib/nile-south-sign-in-games";
 
 const authOrigin = "https://auth.nilesouth.app";
@@ -267,6 +268,43 @@ async function sharedSession(request: Request, settings: NonNullable<ReturnType<
   }
 }
 
+async function manageSharedAccount(request: Request, settings: NonNullable<ReturnType<typeof config>>, form: FormData) {
+  const action = form.get("action");
+  if (action !== "account" && action !== "save-profile") return response(400);
+
+  const session = await sharedSession(request, settings);
+  if (session?.unavailable) return response(503);
+  if (!session?.jwt) return response(401);
+
+  const json = (body: unknown, status = 200) => withCookies(response(status, JSON.stringify(body), {
+    "Content-Type": "application/json; charset=utf-8",
+  }), session.cookies);
+  const profileDb = createClient(settings.url, settings.key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { headers: { Authorization: "Bearer " + session.jwt } },
+  });
+
+  if (action === "save-profile") {
+    const fields = validateNileSouthProfile({ username: form.get("username"), displayName: form.get("displayName") });
+    if ("error" in fields) return json(fields, 400);
+    const { data, error } = await profileDb.from("nsg_player_profiles")
+      .upsert({ user_id: session.user.id, username: fields.username, display_name: fields.displayName, updated_at: new Date().toISOString() }, { onConflict: "user_id" })
+      .select("username,display_name").single();
+    if (error?.code === "23505") return json({ error: "That account username is already taken." }, 409);
+    if (error) return json({ error: "Could not save your player profile." }, 503);
+    return json({ profile: data });
+  }
+
+  const { data, error } = await profileDb.from("nsg_player_profiles")
+    .select("username,display_name").eq("user_id", session.user.id).maybeSingle();
+  const { id, email, email_confirmed_at } = session.user;
+  return json({
+    user: { id, email, email_confirmed_at, is_anonymous: false },
+    profile: data,
+    profileError: Boolean(error),
+  });
+}
+
 async function checkSharedSession(request: Request) {
   const origin = request.headers.get("origin");
   if (!origin || !activeCallbacks().some(game => new URL(game.callback).origin === origin)) return response(403);
@@ -406,6 +444,7 @@ export async function POST(request: Request) {
   const id = idFrom(url);
   if (request.headers.get("content-type")?.split(";")[0] !== "application/x-www-form-urlencoded") return response(400);
   const form = await request.formData();
+  if (url.searchParams.get("account-session") === "1") return manageSharedAccount(request, settings, form);
   if (url.searchParams.get("logout") === "1" && form.get("action") === "logout") return signedOutPage();
   if (!id) return response(400);
   const game = gameFrom(url);
@@ -421,3 +460,4 @@ export async function POST(request: Request) {
   }
   return withCookies(response(303, null, { Location: entry(id, game) }), sessionCookies(session));
 }
+

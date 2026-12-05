@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { endLocalPilotSession, pilotAccessToken } from "@/lib/nile-south-pilot";
 import { browserSupabase } from "@/lib/supabase-browser";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -9,9 +9,18 @@ import { accountGameFrom, gameQuery, nileSouthHome, playAccountQuery } from "@/l
 
 type Player = { id: string; email?: string; is_anonymous?: boolean; email_confirmed_at?: string | null };
 type Mode = "create" | "login" | "guest";
+function sharedAccountRequest(action: "account" | "save-profile", fields: Record<string, string> = {}) {
+  return fetch("/oauth/authorize?account-session=1", {
+    method: "POST", cache: "no-store", body: new URLSearchParams({ action, ...fields }),
+  });
+}
+
 export default function AccountPage() {
   const [user, setUser] = useState<Player | null>(null);
   const [pilot, setPilot] = useState(false);
+  const [sharedAccount, setSharedAccount] = useState(false);
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
+  const sharedCheck = useRef<Promise<Response> | null>(null);
   const [publicAccess, setPublicAccess] = useState(false);
   const [accountHost, setAccountHost] = useState<"shared" | "kings" | null>(null);
   const [accountGame, setAccountGame] = useState<ReturnType<typeof accountGameFrom>>();
@@ -34,6 +43,26 @@ export default function AccountPage() {
   async function refresh() {
     if (!client) { setLoading(false); return; }
     try {
+      let sharedUnavailable = false;
+      if (window.location.hostname === "auth.nilesouth.app") {
+        try {
+          sharedCheck.current ??= sharedAccountRequest("account").finally(() => { sharedCheck.current = null; });
+          const response = (await sharedCheck.current).clone();
+          sharedUnavailable = !response.ok && response.status !== 401 && response.status !== 404;
+          if (response.ok) {
+            const { user: player, profile, profileError } = await response.json();
+            setSharedAccount(true);
+            setSessionUnavailable(false);
+            setUser(player);
+            setUsername(profile?.username ?? "");
+            setDisplayName(profile?.display_name ?? "");
+            setProfileReady(Boolean(profile?.display_name?.trim()));
+            if (profileError) setMessage("Your player profile could not be loaded.");
+            return;
+          }
+        } catch { sharedUnavailable = true; }
+      }
+
       let token: string | null;
       if (window.location.hostname === "kings.nilesouth.app") {
         const response = await fetch("/oauth/callback", {
@@ -48,6 +77,8 @@ export default function AccountPage() {
       setPilot(Boolean(token));
       const { data } = await client.auth.getUser(token ?? undefined);
       setUser(data.user);
+      setSharedAccount(false);
+      setSessionUnavailable(sharedUnavailable && !data.user);
       setProfileReady(false);
       if (data.user && !data.user.is_anonymous && data.user.email_confirmed_at) {
         if (token) {
@@ -72,6 +103,8 @@ export default function AccountPage() {
           setProfileReady(Boolean(profile.display_name?.trim()));
         }
       }
+    } catch {
+      setSessionUnavailable(true);
     } finally { setLoading(false); }
   }
 
@@ -90,7 +123,9 @@ export default function AccountPage() {
       setAccountHost("kings");
     }
     void refresh();
-    const subscription = client?.auth.onAuthStateChange(() => { window.setTimeout(() => { void refresh(); }, 0); });
+    const subscription = client?.auth.onAuthStateChange(event => {
+      if (event !== "INITIAL_SESSION") window.setTimeout(() => { void refresh(); }, 0);
+    });
     return () => subscription?.data.subscription.unsubscribe();
   }, []);
 
@@ -108,6 +143,16 @@ export default function AccountPage() {
     if (!client || !user) { setMessage("Sign in again to save your profile."); return; }
     setBusy(true); setMessage("");
     try {
+      if (sharedAccount) {
+        const response = await sharedAccountRequest("save-profile", { username, displayName });
+        const { profile, error } = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(error || (response.status === 401 ? "Your session expired. Sign in again to save your profile." : "Could not save your player profile."));
+        setUsername(profile.username);
+        setDisplayName(profile.display_name);
+        setMessage("Profile saved successfully.");
+        setProfileReady(true);
+        return;
+      }
       const { data: auth, error: authError } = await client.auth.getUser();
       if (authError || !auth.user || auth.user.is_anonymous || !auth.user.email_confirmed_at) {
         throw new Error("Your verified account session has expired. Please sign in again.");
@@ -134,6 +179,24 @@ export default function AccountPage() {
       setProfileReady(true);
     } catch (error) { setMessage(error instanceof Error ? error.message : "Profile save failed."); }
     finally { setBusy(false); }
+  }
+
+  async function signOut() {
+    if (!client) return;
+    if (sharedAccount) {
+      setBusy(true);
+      try {
+        const { data } = await client.auth.getSession();
+        if (data.session && data.session.user.id === user?.id) await client.auth.signOut({ scope: "local" });
+      } finally {
+        window.location.assign("/oauth/authorize?logout=1");
+      }
+      return;
+    }
+    await run(async () => {
+      if (pilot) await endLocalPilotSession();
+      return client.auth.signOut();
+    }, "Signed out.");
   }
 
   async function createAccount() {
@@ -179,7 +242,9 @@ export default function AccountPage() {
       {!publicAccess && <small style={{ display: "block", marginTop: "0.5rem" }}>Shared sign-in is currently available to the pilot account.</small>}
     </p>}
     {!client ? <p role="alert">Account preview is not configured. Please check its Vercel Supabase environment variables.</p>
-      : loading ? <p>Checking your player session…</p> : <>
+      : loading ? <p>Checking your player session…</p>
+      : sessionUnavailable ? <p role="status">Could not check your Nile South session. <button type="button" onClick={() => { setLoading(true); void refresh(); }}>Try again</button></p>
+      : <>
       {user?.is_anonymous && <section aria-label="Upgrade guest account"><h2>Upgrade your guest account</h2>
         <p>Your current guest player ID will be kept, including any multiplayer seats tied to it. Add your email and verify it before setting a password.</p>
         <label htmlFor="guest-email">Email address</label>
@@ -221,16 +286,19 @@ export default function AccountPage() {
         <p id="display-name-help">Other players see this name in games and on leaderboards. You can use your account username or choose a different name (up to 40 characters).</p>
         <input id="display-name" maxLength={40} aria-describedby="display-name-help" value={displayName} onChange={event => setDisplayName(event.target.value)} />
         <button disabled={busy} onClick={() => void saveProfile()}>Save profile</button>
+        {sharedAccount ? <p><Link href={"/account/recover" + accountQuery}>Reset your password</Link></p> : <>
         <h2>Change password</h2>
         <p>After verifying your email, set a password of at least 12 characters if you upgraded from a guest account.</p>
         <label htmlFor="new-password">New password</label>
         <input id="new-password" type="password" minLength={12} autoComplete="new-password" value={password} onChange={event => setPassword(event.target.value)} />
         <button disabled={busy || password.length < 12} onClick={() => void run(() => client.auth.updateUser({ password }), "Password updated.")}>Save password</button>
+        </>}
       </>}
-      {user && !user.is_anonymous && <p><button disabled={busy} onClick={() => void run(async () => { if (pilot) await endLocalPilotSession(); return client.auth.signOut(); }, "Signed out.")}>Sign out</button></p>}
+      {user && !user.is_anonymous && <p><button disabled={busy} onClick={() => void signOut()}>Sign out</button></p>}
     </>}
     {message && <p role="status" aria-live="polite" style={{ padding: "0.75rem", border: "1px solid currentColor", borderRadius: "0.5rem", marginTop: "1rem" }}>{message}</p>}
   </section></main>;
 }
+
 
 
