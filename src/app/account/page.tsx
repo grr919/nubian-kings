@@ -225,7 +225,7 @@ export default function AccountPage() {
     {accountHost === "shared" ? (
       <a className="nileSouthAccountLogo" href={nileSouthHome} aria-label="Nile South Games home">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/highland-logo.png" alt="Nile South Games" width="168" height="112" />
+        <img src="/highland-logo.png" alt="Nile South Games" width="114" height="76" />
       </a>
     ) : <p className="kicker">NILE SOUTH GAMES</p>}
     <h1 className="nileSouthAccountTitle">Player account</h1>
@@ -285,8 +285,12 @@ export default function AccountPage() {
         <label htmlFor="display-name">Public player name</label>
         <p id="display-name-help">Other players see this name in games and on leaderboards. You can use your account username or choose a different name (up to 40 characters).</p>
         <input id="display-name" maxLength={40} aria-describedby="display-name-help" value={displayName} onChange={event => setDisplayName(event.target.value)} />
-        <button disabled={busy} onClick={() => void saveProfile()}>Save profile</button>
-        {sharedAccount ? <p><Link href={"/account/recover" + accountQuery}>Reset your password</Link></p> : <>
+        <div className="nileSouthAccountActions">
+          <button type="button" disabled={busy} onClick={() => void saveProfile()}>Save profile</button>
+          <Link className="buttonLink" href={"/account/recover" + accountQuery}>Reset your password</Link>
+          <button type="button" disabled={busy} onClick={() => void signOut()}>Sign out</button>
+        </div>
+        {!sharedAccount && <>
         <h2>Change password</h2>
         <p>After verifying your email, set a password of at least 12 characters if you upgraded from a guest account.</p>
         <label htmlFor="new-password">New password</label>
@@ -294,11 +298,12 @@ export default function AccountPage() {
         <button disabled={busy || password.length < 12} onClick={() => void run(() => client.auth.updateUser({ password }), "Password updated.")}>Save password</button>
         </>}
       </>}
-      {user && !user.is_anonymous && <p><button disabled={busy} onClick={() => void signOut()}>Sign out</button></p>}
+      {user && !user.is_anonymous && (!permanent || pilot) && <p><button type="button" disabled={busy} onClick={() => void signOut()}>Sign out</button></p>}
     </>}
     {message && <p role="status" aria-live="polite" style={{ padding: "0.75rem", border: "1px solid currentColor", borderRadius: "0.5rem", marginTop: "1rem" }}>{message}</p>}
   </section></main>;
 }
+
 
 
 
