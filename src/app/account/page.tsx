@@ -82,7 +82,8 @@ export default function AccountPage() {
       const params = new URLSearchParams(window.location.search);
       const game = accountGameFrom(params.get("from"), document.referrer);
       setAccountGame(game);
-      setPlayFlow(params.get("flow") === "play" || game?.key === "lord-of-horses");
+      setPlayFlow(params.get("flow") === "play" ||
+        (!params.has("flow") && params.get("from") === "lord-of-horses" && params.get("mode") === "create"));
       document.title = "Nile South Games | Player account";
       if (params.get("mode") === "create") setMode("create");
     } else if (hostname === "kings.nilesouth.app") {

@@ -28,7 +28,7 @@ export default function RecoverPlayerAccount() {
       const params = new URLSearchParams(window.location.search);
       const game = accountGameFrom(params.get("from"), document.referrer);
       setReturnGame(game);
-      setPlayFlow(params.get("flow") === "play" || game?.key === "lord-of-horses");
+      setPlayFlow(params.get("flow") === "play");
     }
     if (!client) { setNotice("Account service is not configured."); setStep("request"); return; }
     let active = true;
