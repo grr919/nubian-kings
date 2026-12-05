@@ -234,7 +234,6 @@ export default function AccountPage() {
       {accountHost === "kings" ? <><Link href="/">Return to Nubian Kings</Link>{" · "}<Link href="/account/games">My Nubian Kings games</Link></>
         : returnGame ? <><a href={returnGame.home}>Return to {returnGame.name}</a>{returnGame.key === "lord-of-horses" && <> · <a href="https://prototypes.nilesouth.app/">Return to prototypes</a></>}</>
         : accountGame?.key === "shared-cloth" ? <a href="https://cloth.nilesouth.app/#nsg-account-ui">My Shared Cloth games</a>
-        : accountGame?.key === "nubian-kings" ? <Link href="/account/games">My Nubian Kings games</Link>
         : accountGame && <a href={accountGame.home}>Return to {accountGame.name}</a>}
     </p>}
     {accountHost === "kings" && !loading && !pilot && !user?.is_anonymous && <p style={{ margin: "1.25rem 0" }}>
@@ -303,6 +302,7 @@ export default function AccountPage() {
     {message && <p role="status" aria-live="polite" style={{ padding: "0.75rem", border: "1px solid currentColor", borderRadius: "0.5rem", marginTop: "1rem" }}>{message}</p>}
   </section></main>;
 }
+
 
 
 
