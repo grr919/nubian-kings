@@ -20,7 +20,7 @@ export function nileSouthGame(key: string | null) {
 }
 
 export function accountGameFrom(from: string | null, referrer: string) {
-  const explicitGame = nileSouthGame(from);
+  const explicitGame = nileSouthGame(from === "kings" ? "nubian-kings" : from);
   if (explicitGame || !referrer) return explicitGame;
   try {
     const origin = new URL(referrer).origin;
@@ -37,4 +37,5 @@ export function gameQuery(game: ReturnType<typeof nileSouthGame>, separator = "?
 export function playAccountQuery(game: ReturnType<typeof nileSouthGame>, separator = "?") {
   return game ? gameQuery(game, separator) + "&flow=play" : "";
 }
+
 
