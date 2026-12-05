@@ -57,9 +57,10 @@ export function PlayIdentityChoice({ player, destination, playOptions, multiplay
           <button className="secondary" type="button" onClick={chooseGuest}>Play as a guest</button>)}
       </div>
       <p>Sign in to resume eligible online seats on another device. {multiplayer ? "Guest seats are tied to this browser." : "Solo games save in this browser."}</p>
-      <div className="actions"><a href="https://auth.nilesouth.app/account?mode=create">Create account</a><a href="https://auth.nilesouth.app/account/recover">Forgot password?</a></div>
+      <div className="actions"><a href="https://auth.nilesouth.app/account?mode=create&amp;from=nubian-kings&amp;flow=play">Create account</a><a href="https://auth.nilesouth.app/account/recover?from=nubian-kings&amp;flow=play">Forgot password?</a></div>
     </>}
   </section>;
 }
+
 
 
