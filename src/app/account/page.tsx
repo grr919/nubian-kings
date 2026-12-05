@@ -9,7 +9,7 @@ import { accountGameFrom, gameQuery, nileSouthHome, playAccountQuery } from "@/l
 
 type Player = { id: string; email?: string; is_anonymous?: boolean; email_confirmed_at?: string | null };
 type Mode = "create" | "login" | "guest";
-function sharedAccountRequest(action: "account" | "save-profile", fields: Record<string, string> = {}) {
+function sharedAccountRequest(action: "account" | "save-profile" | "sign-in", fields: Record<string, string> = {}) {
   return fetch("/oauth/authorize?account-session=1", {
     method: "POST", cache: "no-store", body: new URLSearchParams({ action, ...fields }),
   });
@@ -181,6 +181,23 @@ export default function AccountPage() {
     finally { setBusy(false); }
   }
 
+  async function signIn() {
+    if (!client) return;
+    await run(async () => {
+      if (accountHost !== "shared") return client.auth.signInWithPassword({ email: email.trim(), password });
+      const response = await sharedAccountRequest("sign-in", { email: email.trim(), password });
+      if (response.ok) {
+        setPassword("");
+        return { error: null };
+      }
+      const message = response.status === 429 ? "Too many attempts. Wait a moment, then try again."
+        : response.status === 401 ? "Sign-in failed. Check your email and password and make sure your email is verified."
+        : response.status === 400 ? "Enter a valid email and password."
+        : "The account service is temporarily unavailable.";
+      return { error: { message } };
+    }, "Signed in.");
+  }
+
   async function signOut() {
     if (!client) return;
     if (sharedAccount) {
@@ -271,7 +288,7 @@ export default function AccountPage() {
           {mode === "create" && <p aria-live="polite">{password.length === 0 ? "Password required: minimum 12 characters." : password.length < 12 ? `Password needs ${12 - password.length} more character(s).` : "Password length requirement met."}</p>}
           {mode === "login" && <p><Link href={"https://auth.nilesouth.app/account/recover" + accountQuery}>Forgot your password?</Link></p>}
           {mode === "create" ? busy ? <p role="status">Creating your account…</p> : <button type="button" onClick={() => void createAccount()}>Create account and verify email</button> :
-            <button disabled={busy || !email.trim() || !password} onClick={() => void run(() => client.auth.signInWithPassword({ email: email.trim(), password }), "Signed in.")}>Sign in</button>}
+            <button disabled={busy || !email.trim() || !password} onClick={() => void signIn()}>Sign in</button>}
         </section>}
       </>}
       {user && !permanent && !user.is_anonymous && <p>Verify your email address to finish creating your permanent account. Check the inbox for {user.email}.</p>}
@@ -302,6 +319,7 @@ export default function AccountPage() {
     {message && <p role="status" aria-live="polite" style={{ padding: "0.75rem", border: "1px solid currentColor", borderRadius: "0.5rem", marginTop: "1rem" }}>{message}</p>}
   </section></main>;
 }
+
 
 
 

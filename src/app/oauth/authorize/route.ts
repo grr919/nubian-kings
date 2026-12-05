@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { createClient, type User } from "@supabase/supabase-js";
+import { createClient, type Session, type User } from "@supabase/supabase-js";
 import { validateNileSouthProfile } from "../../../lib/nile-south-profile";
 import { gameQuery, nileSouthGame, nileSouthHome, playAccountQuery } from "../../../lib/nile-south-sign-in-games";
 
@@ -436,6 +436,25 @@ export async function GET(request: Request) {
   return authorization(request, id, false, game);
 }
 
+async function passwordSession(settings: NonNullable<ReturnType<typeof config>>, form: FormData): Promise<{ status: 400 | 401 | 429 | 503 } | { session: Session }> {
+  const email = form.get("email");
+  const password = form.get("password");
+  if (typeof email !== "string" || typeof password !== "string" ||
+      !email.trim() || !password || email.length > 320 || password.length > 4096) {
+    return { status: 400 };
+  }
+
+  try {
+    const { data: { session, user }, error } = await supabase(settings).auth.signInWithPassword({ email: email.trim(), password });
+    if (error?.status === 429) return { status: 429 };
+    if (error && (error.status === 0 || error.status === undefined || error.status >= 500)) return { status: 503 };
+    if (error || !session || !eligibleAccount(user, settings)) return { status: 401 };
+    return { session };
+  } catch {
+    return { status: 503 };
+  }
+}
+
 export async function POST(request: Request) {
   const url = new URL(request.url);
   const settings = config();
@@ -444,20 +463,20 @@ export async function POST(request: Request) {
   const id = idFrom(url);
   if (request.headers.get("content-type")?.split(";")[0] !== "application/x-www-form-urlencoded") return response(400);
   const form = await request.formData();
-  if (url.searchParams.get("account-session") === "1") return manageSharedAccount(request, settings, form);
+  if (url.searchParams.get("account-session") === "1") {
+    if (form.get("action") !== "sign-in") return manageSharedAccount(request, settings, form);
+    const result = await passwordSession(settings, form);
+    if ("status" in result) return response(result.status);
+    return withCookies(response(204), sessionCookies(result.session));
+  }
   if (url.searchParams.get("logout") === "1" && form.get("action") === "logout") return signedOutPage();
   if (!id) return response(400);
   const game = gameFrom(url);
   if (form.get("action") === "approve") return authorization(request, id, true, game);
-  const email = form.get("email");
-  const password = form.get("password");
-  if (form.get("action") !== "login" || typeof email !== "string" || typeof password !== "string" ||
-      email.length > 320 || password.length > 4096) return response(400);
-
-  const { data: { session, user }, error } = await supabase(settings).auth.signInWithPassword({ email: email.trim(), password });
-  if (error || !session || !eligibleAccount(user, settings)) {
-    return loginForm(id, game, true);
-  }
-  return withCookies(response(303, null, { Location: entry(id, game) }), sessionCookies(session));
+  if (form.get("action") !== "login") return response(400);
+  const result = await passwordSession(settings, form);
+  if ("status" in result) return result.status === 400 ? response(400) : loginForm(id, game, true);
+  return withCookies(response(303, null, { Location: entry(id, game) }), sessionCookies(result.session));
 }
+
 
