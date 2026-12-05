@@ -158,13 +158,17 @@ export default function AccountPage() {
 
   return <main className="landing levelLanding"><section className="panel levelSelectPanel nileSouthAccountPanel" style={{ maxWidth: 680 }}>
     {accountHost === "shared" ? (
-      // The collection’s logo identifies the same account service used by every game.
       // eslint-disable-next-line @next/next/no-img-element
-      <a href="https://nilesouth.app/" aria-label="Nile South Games home"><img src="https://nilesouth.app/highland-logo.jpg" alt="Nile South Games" width="168" height="112" style={{ display: "block", margin: "0 auto 1rem", maxWidth: "100%", height: "auto" }} /></a>
+      <img className="nileSouthAccountLogo" src="/highland-logo.png" alt="Nile South Games" width="168" height="112" />
     ) : <p className="kicker">NILE SOUTH GAMES</p>}
-    <h1>Player account</h1>
+    <h1 className="nileSouthAccountTitle">Player account</h1>
     <p className="subtitle">{accountHost === "shared" ? "Manage the account you use across Nile South Games." : "Use your Nile South player account to sign in and resume games."}</p>
-    {returnGame ? <p><a href={returnGame.home}>Return to {returnGame.name}</a>{returnGame.key === "lord-of-horses" && <> · <a href="https://prototypes.nilesouth.app/">Return to prototypes</a></>}</p> : <p>{accountHost === "shared" ? <a href="https://nilesouth.app/">Nile South game collection</a> : accountHost === "kings" ? <Link href="/">Return to Nubian Kings</Link> : null} · {fromSharedCloth ? <a href="https://cloth.nilesouth.app/#nsg-account-ui">My Shared Cloth games</a> : <Link href="/account/games">My Nubian Kings games</Link>}</p>}
+    {returnGame ? <p><a href={returnGame.home}>Return to {returnGame.name}</a>{returnGame.key === "lord-of-horses" && <> · <a href="https://prototypes.nilesouth.app/">Return to prototypes</a></>}</p> : (
+      <p>
+        {accountHost === "kings" && <><Link href="/">Return to Nubian Kings</Link>{" · "}</>}
+        {fromSharedCloth ? <a href="https://cloth.nilesouth.app/#nsg-account-ui">My Shared Cloth games</a> : <Link href="/account/games">My Nubian Kings games</Link>}
+      </p>
+    )}
     {accountHost === "kings" && !loading && !pilot && !user?.is_anonymous && <p style={{ margin: "1.25rem 0" }}>
       <a href="/oauth/callback?start=1" style={{ display: "inline-block", padding: "0.85rem 1.25rem", borderRadius: "0.5rem", background: "#24584c", color: "#fffaf0", fontSize: "1.125rem", fontWeight: 700, textDecoration: "none" }}>{publicAccess ? "Sign in" : "Use shared Nile South sign-in"}</a>
       {!publicAccess && <small style={{ display: "block", marginTop: "0.5rem" }}>Shared sign-in is currently available to the pilot account.</small>}
@@ -223,3 +227,4 @@ export default function AccountPage() {
     {message && <p role="status" aria-live="polite" style={{ padding: "0.75rem", border: "1px solid currentColor", borderRadius: "0.5rem", marginTop: "1rem" }}>{message}</p>}
   </section></main>;
 }
+

@@ -282,6 +282,8 @@ body{background:#efd49b}
 /* Nile South account creation and player naming: readable field spacing. */
 .nileSouthAccountPanel{text-align:left}
 .nileSouthAccountPanel>.kicker,.nileSouthAccountPanel>h1,.nileSouthAccountPanel>.subtitle{text-align:center}
+.nileSouthAccountPanel>.nileSouthAccountLogo{display:block;margin:0 auto 1rem;max-width:100%;height:auto}
+.nileSouthAccountPanel>.nileSouthAccountTitle{font-size:clamp(1.5rem,4vw,2.9rem);line-height:1.1;white-space:nowrap}
 .nileSouthAccountPanel>section,.nileSouthAccountPanel nav{margin-top:1.5rem}
 .nileSouthAccountPanel nav{display:flex;flex-wrap:wrap;gap:.75rem}
 .nileSouthAccountPanel nav button{flex:1 1 145px}
@@ -317,3 +319,4 @@ body{background:#efd49b}
 
 .landingFooter a {display:table;margin:4px auto 0}
 .landingFooter img {display:block}
+
