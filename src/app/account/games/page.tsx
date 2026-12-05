@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { pilotAccessToken } from "@/lib/nile-south-pilot";
@@ -58,9 +57,9 @@ export default function MyGames() {
     <p className="kicker">NILE SOUTH GAMES</p>
     <h1>My Games</h1>
     <p>Multiplayer games associated with your permanent Nile South account, across devices.</p>
-    <p><Link href="/account">Player account</Link> · <a href="https://kings.nilesouth.app/">Nubian Kings</a></p>
+    <p><a href="https://auth.nilesouth.app/account?from=nubian-kings">Player account</a> · <a href="https://kings.nilesouth.app/">Nubian Kings</a></p>
     {loading ? <p>Loading your games…</p> : !signedIn || !permanent ?
-      <p>Sign in to your verified Nile South account to see your games. <Link href="/account">Go to account</Link></p>
+      <p>Sign in to your verified Nile South account to see your games. <a href="https://auth.nilesouth.app/account?from=nubian-kings">Go to account</a></p>
       : <><p><button type="button" onClick={() => void refresh()}>Refresh list</button></p>
         {games.length === 0 && !error ? <p>No multiplayer games belong to this account yet. Existing guest rooms created under a different account cannot be claimed automatically.</p> : null}
         {games.length > 0 ? <div style={{ display: "grid", gap: "1rem" }}>{games.map(game => <article key={game.room_code} className="panel" style={{ padding: "1rem", border: "1px solid currentColor" }}>
@@ -74,3 +73,4 @@ export default function MyGames() {
     <p style={{ fontSize: "0.9rem" }}>Only rooms belonging to your current account are shown. This does not transfer another guest's seats. Solo browser saves are not yet synchronized.</p>
   </section></main>;
 }
+

@@ -276,7 +276,7 @@ export default function AccountPage() {
         </section>}
       </>}
       {user && !permanent && !user.is_anonymous && <p>Verify your email address to finish creating your permanent account. Check the inbox for {user.email}.</p>}
-      {permanent && pilot && <><h2>Your player profile</h2><p>Signed in as {user?.email}</p><p>{displayName}{username ? " · " + username : ""}</p>{publicAccess && <p><a href="https://auth.nilesouth.app/account">Manage account</a></p>}</>}
+      {permanent && pilot && <><h2>Your player profile</h2><p>Signed in as {user?.email}</p><p>{displayName}{username ? " · " + username : ""}</p>{publicAccess && <p><a href="https://auth.nilesouth.app/account?from=nubian-kings">Manage account</a></p>}</>}
       {permanent && !pilot && <><h2>Your player profile</h2><p>Signed in as {user?.email}</p>
         {returnGame && <p>Save your player profile to continue to {returnGame.name}.</p>}
         <label htmlFor="player-name">Account username</label>
@@ -303,6 +303,7 @@ export default function AccountPage() {
     {message && <p role="status" aria-live="polite" style={{ padding: "0.75rem", border: "1px solid currentColor", borderRadius: "0.5rem", marginTop: "1rem" }}>{message}</p>}
   </section></main>;
 }
+
 
 
 

@@ -45,10 +45,10 @@ export function PlayIdentityChoice({ player, destination, playOptions, multiplay
 
   return <section aria-label="Nile South account" className="playIdentity">
     {signInFailed && player.status !== "registered" && <p role="alert" className="formError">Nile South sign-in could not be completed. Select Sign in to start a fresh request, or manage your account.</p>}
-    {player.status === "missing" && <p role="alert" className="formError">{player.error} <a href="https://auth.nilesouth.app/account">Manage your Nile South account</a></p>}
+    {player.status === "missing" && <p role="alert" className="formError">{player.error} <a href="https://auth.nilesouth.app/account?from=nubian-kings">Manage your Nile South account</a></p>}
     {player.status === "loading" ? <p role="status">Checking your Nile South account…</p> : player.status === "registered" ? <>
       <p><strong>Signed in to Nile South</strong> · {player.name}</p>
-      <div className="actions"><a href="/account/games">My Nile South games</a><a href="/account">Manage account</a></div>
+      <div className="actions"><a href="/account/games">My Nile South games</a><a href="https://auth.nilesouth.app/account?from=nubian-kings">Manage account</a></div>
     </> : <>
       <div className="actions">
         <a className="buttonLink" href={signIn}>Sign in with Nile South</a>
@@ -61,3 +61,4 @@ export function PlayIdentityChoice({ player, destination, playOptions, multiplay
     </>}
   </section>;
 }
+

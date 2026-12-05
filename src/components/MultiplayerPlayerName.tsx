@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { pilotAccessToken } from "@/lib/nile-south-pilot";
 import { browserSupabase } from "@/lib/supabase-browser";
@@ -79,10 +78,11 @@ export default function MultiplayerPlayerName({
   if (player.status === "registered") return <div className="multiplayerField">
     <span>Room display name</span>
     <strong className="registeredPlayerName">{player.name}</strong>
-    <small>Change this name in <Link href="/account">your player profile</Link>.</small>
+    <small>Change this name in <a href="https://auth.nilesouth.app/account?from=nubian-kings">your player profile</a>.</small>
   </div>;
-  if (player.status === "missing") return <p role="alert" className="formError">{player.error} <Link href="/account">Open player account</Link></p>;
+  if (player.status === "missing") return <p role="alert" className="formError">{player.error} <a href="https://auth.nilesouth.app/account?from=nubian-kings">Open player account</a></p>;
   return <label className="multiplayerField"><span>Guest display name</span>
     <input id="multiplayer-player-name" value={guestName} maxLength={40} autoComplete="nickname" onChange={event => onGuestNameChange(event.target.value)} />
   </label>;
 }
+
